@@ -367,7 +367,7 @@ function setView() {
   return '<section class="card"><h2>גופן</h2><label>סוג גופן<div class="seg wrap">' + Object.entries(FONTS).map(([k, v]) => '<button data-act="ff" data-v="' + k + '" aria-pressed="' + (S.pref.ff === k) + '" style="font-family:\'' + v[1] + '\'">' + v[0] + '</button>').join('') + '</div></label><label>גודל טקסט<div class="seg">' + SIZES.map((z) => '<button data-act="fs" data-v="' + z[0] + '" aria-pressed="' + (S.pref.fs === z[0]) + '">' + z[1] + '</button>').join('') + '</div></label><p class="note">ההעדפות נשמרות במכשיר הזה.</p></section>' +
     '<section class="card"><h2>דוח</h2><button class="primary" data-act="export">ייצוא לאקסל</button></section>' +
     (edit ? '<section class="card"><h2>שיתוף לצפייה</h2><p class="note">קישור שפותח את האפליקציה בקריאה בלבד, בלי חשבון Claude.</p><button class="ghost" data-act="sharelink">העתקת קישור צפייה</button>' + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>' +
-      '<section class="card"><h2>ייבוא נתונים קיימים</h2><p class="note">קובץ seed.json. מייבאים פעם אחת בלבד.</p><label class="ghost upbtn">בחירת seed.json<input id="seed" type="file" accept=".json,application/json" hidden></label></section>' : '') +
+      '<section class="card"><h2>ייבוא נתונים קיימים</h2><p class="note">קובץ seed.json. מייבאים פעם אחת בלבד.</p><label class="ghost upbtn">בחירת קובץ ייבוא<input id="seed" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>' + (S.msg ? '<p class="note ' + (S.msg[0] === '✓' ? 'okmsg' : 'badmsg') + '">' + esc(S.msg) + '</p>' : '') + '</section>' : '') +
     '<section class="card"><h2>חיבור</h2><p class="note">' + (S.err ? esc(S.err) : (edit ? 'מחובר במצב עריכה.' : 'מחובר במצב צפייה.')) + '</p><button class="ghost" data-act="logout">התנתקות / הגדרה מחדש</button></section>';
 }
 function setupView() {
@@ -396,7 +396,7 @@ function render() {
       '<button class="ghost" data-act="closem">סגירה</button></div></div>' : '';
   } else m.innerHTML = '';
   const f = $('files'); if (f) f.onchange = async () => { const fs = []; for (const x of f.files) fs.push({name: x.name, buf: await x.arrayBuffer()}); f.value = ''; if (fs.length) processFiles(fs).catch(() => { S.busy = false; S.log = [{ok: false, t: 'הקריאה נכשלה. נסו שוב.'}]; render(); }); };
-  const sd = $('seed'); if (sd) sd.onchange = async () => { const t = await sd.files[0].text(); try { const rows = JSON.parse(t); for (let i = 0; i < rows.length; i += 150) await save(rows.slice(i, i + 150)); await refresh(); S.msg = '✓ יובאו ' + rows.length + ' שורות'; } catch (e) { S.msg = 'הייבוא נכשל'; } render(); };
+  const sd = $('seed'); if (sd) sd.onchange = async () => { const t = await sd.files[0].text(); try { const rows = JSON.parse(t); for (let i = 0; i < rows.length; i += 150) await save(rows.slice(i, i + 150)); await refresh(); S.msg = '✓ יובאו ' + rows.length + ' שורות'; } catch (e) { S.msg = 'הייבוא נכשל: ' + (e && e.message ? e.message : ''); } render(); };
   const rt = $('q-rate'); if (rt) rt.oninput = () => { S.qs[0].rate = rt.value; const sh = $('q-sh'); if (sh) sh.textContent = rt.value ? 'בשקלים: ' + money2(c2(S.qs[0].usd * Number(rt.value))) : ''; };
   const qc = $('q-cat'); if (qc) qc.onchange = () => { S.qs[0].cat = qc.value; };
   const qn = $('q-net'); if (qn) qn.oninput = () => { S.qs[0].net = qn.value; };
