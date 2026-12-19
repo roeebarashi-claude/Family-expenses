@@ -24,7 +24,7 @@ const S = {cfg: null, rows: [], loaded: false, err: '', month: '', acct: '', cat
 try { S.cfg = JSON.parse(localStorage.getItem('cfg') || 'null'); S.rows = JSON.parse(localStorage.getItem('rows') || '[]'); S.loaded = S.rows.length > 0; } catch (e) {}
 try { Object.assign(S.pref, JSON.parse(localStorage.getItem('pref') || '{}')); } catch (e) {}
 const eff = (r) => (r.net === '' || r.net === null || r.net === undefined ? r.amount : r.net);
-const fixCat = (r) => { for (const f of CFG.force || []) if (String(r.merchant).includes(f.m)) return f.to; for (const m of CFG.remap || []) if (String(r.category) === m.cat) return String(r.merchant).includes(m.contains) ? m.to : m.otherwise; return String(r.category); };
+const fixCat = (r) => { for (const f of CFG.force || []) if (String(r.merchant).startsWith(f.m)) return f.to; for (const m of CFG.remap || []) if (String(r.category) === m.cat) return String(r.merchant).includes(m.contains) ? m.to : m.otherwise; return String(r.category); };
 const norm = (r) => ({id: String(r.id), card: String(r.card), account: String(r.account), date: String(r.date).slice(0, 10), month: String(r.month).slice(0, 7), merchant: String(r.merchant), category: fixCat(r), amount: Number(r.amount), net: r.net === '' || r.net === null || r.net === undefined ? '' : Number(r.net), bill: String(r.bill || ''), kind: String(r.kind || 'credit'), note: String(r.note || '')});
 
 // ---------- api ----------
