@@ -30,6 +30,13 @@ const norm = (r) => ({id: String(r.id), card: String(r.card), account: String(r.
 // ---------- api ----------
 async function api(action, body) {
   if (!S.cfg) throw new Error('config');
+  if (S.cfg.local) {
+    let L = []; try { L = JSON.parse(localStorage.getItem('lrows') || '[]'); } catch (e) {}
+    if (action === 'list') return {ok: true, rows: L, edit: true};
+    if (action === 'upsert') { const m = new Map(L.map((r) => [r.id, r])); (body.rows || []).forEach((r) => m.set(r.id, r)); localStorage.setItem('lrows', JSON.stringify([...m.values()])); return {ok: true}; }
+    if (action === 'delete') { const d = new Set(body.ids || []); localStorage.setItem('lrows', JSON.stringify(L.filter((r) => !d.has(r.id)))); return {ok: true}; }
+    throw new Error('local');
+  }
   const res = await fetch(S.cfg.url, {method: 'POST', body: JSON.stringify(Object.assign({token: S.cfg.token, action}, body || {}))});
   const j = await res.json();
   if (!j.ok) throw new Error(j.error || 'api');
@@ -366,12 +373,12 @@ function setView() {
   const edit = canEdit();
   return '<section class="card"><h2>גופן</h2><label>סוג גופן<div class="seg wrap">' + Object.entries(FONTS).map(([k, v]) => '<button data-act="ff" data-v="' + k + '" aria-pressed="' + (S.pref.ff === k) + '" style="font-family:\'' + v[1] + '\'">' + v[0] + '</button>').join('') + '</div></label><label>גודל טקסט<div class="seg">' + SIZES.map((z) => '<button data-act="fs" data-v="' + z[0] + '" aria-pressed="' + (S.pref.fs === z[0]) + '">' + z[1] + '</button>').join('') + '</div></label><p class="note">ההעדפות נשמרות במכשיר הזה.</p></section>' +
     '<section class="card"><h2>דוח</h2><button class="primary" data-act="export">ייצוא לאקסל</button></section>' +
-    (edit ? '<section class="card"><h2>שיתוף לצפייה</h2><p class="note">קישור שפותח את האפליקציה בקריאה בלבד, בלי חשבון Claude.</p><button class="ghost" data-act="sharelink">העתקת קישור צפייה</button>' + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>' +
+    (edit && !S.cfg.local ? '<section class="card"><h2>שיתוף לצפייה</h2><p class="note">קישור שפותח את האפליקציה בקריאה בלבד, בלי חשבון Claude.</p><button class="ghost" data-act="sharelink">העתקת קישור צפייה</button>' + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>' +
       '<section class="card"><h2>ייבוא נתונים קיימים</h2><p class="note">קובץ seed.json. מייבאים פעם אחת בלבד.</p><label class="ghost upbtn">בחירת קובץ ייבוא<input id="seed" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>' + (S.msg ? '<p class="note ' + (S.msg[0] === '✓' ? 'okmsg' : 'badmsg') + '">' + esc(S.msg) + '</p>' : '') + '</section>' : '') +
     '<section class="card"><h2>חיבור</h2><p class="note">' + (S.err ? esc(S.err) : (edit ? 'מחובר במצב עריכה.' : 'מחובר במצב צפייה.')) + '</p><button class="ghost" data-act="logout">התנתקות / הגדרה מחדש</button></section>';
 }
 function setupView() {
-  return '<section class="card"><h1>הוצאות המשפחה</h1><p class="note">הדביקו את כתובת השרת וקוד הגישה, או פתחו קישור שיתוף שקיבלתם.</p><form id="cf" class="form"><label>כתובת השרת (Apps Script)<input name="url" type="url" required></label><label>קוד עריכה (או קוד צפייה)<input name="token" type="password" required></label><label>קוד צפייה לשיתוף (לא חובה)<input name="vt" type="password"></label><button class="primary">חיבור</button></form></section>';
+  return '<section class="card"><h1>הוצאות המשפחה</h1><p class="note">הדביקו את כתובת השרת וקוד הגישה, או פתחו קישור שיתוף שקיבלתם.</p><form id="cf" class="form"><label>כתובת השרת (Apps Script)<input name="url" type="url" required></label><label>קוד עריכה (או קוד צפייה)<input name="token" type="password" required></label><label>קוד צפייה לשיתוף (לא חובה)<input name="vt" type="password"></label><button class="primary">חיבור</button></form></section><section class="card"><h2>בלי שרת</h2><p class="note">להתחלה מהירה: הנתונים נשמרים רק במכשיר הזה, בלי שיתוף עם מכשיר אחר.</p><button class="ghost" data-act="local">שימוש במכשיר הזה בלבד</button></section>';
 }
 function render() {
   const app = $('app'), nav = $('nav'), sy = window.scrollY;
@@ -429,6 +436,7 @@ document.addEventListener('click', async (e) => {
   else if (a === 'qskip') { S.qs.shift(); S.msg = ''; }
   else if (a === 'export') exportXlsx();
   else if (a === 'sharelink') { try { await navigator.clipboard.writeText(location.origin + location.pathname + '#u=' + encodeURIComponent(S.cfg.url) + '&t=' + encodeURIComponent(S.cfg.viewToken || '')); S.msg = '✓ הקישור הועתק'; } catch (er) { S.msg = 'לא הצלחתי להעתיק'; } }
+  else if (a === 'local') { S.cfg = {local: true, url: '', token: ''}; localStorage.setItem('cfg', JSON.stringify(S.cfg)); S.err = ''; render(); refresh(); return; }
   else if (a === 'logout') { localStorage.removeItem('cfg'); localStorage.removeItem('rows'); S.cfg = null; S.rows = []; S.loaded = false; }
   render();
 });
