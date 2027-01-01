@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v1.4';
+const VERSION = 'v1.5';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -420,24 +420,25 @@ function cmpView() {
     svg += '<g data-act="month2" data-v="' + m + '" style="cursor:pointer">' + rects + '<text x="' + (x + bw / 2) + '" y="' + (y(sum) - 5) + '" text-anchor="middle" font-size="10" font-weight="' + (sel ? 700 : 400) + '" fill="currentColor">' + nf.format(Math.round(sum)) + '</text><text x="' + (x + bw / 2) + '" y="' + (H - bot + 15) + '" text-anchor="middle" font-size="11" font-weight="' + (sel ? 700 : 400) + '" fill="currentColor">' + MONTHS[+m.slice(5) - 1].slice(0, 4) + ' ' + m.slice(2, 4) + '</text>' + (sel ? '<rect x="' + x + '" y="' + (H - 6) + '" width="' + bw + '" height="3" rx="1.5" fill="currentColor"/>' : '') + '</g>';
   });
   svg += '</svg>';
-  const n = S.cmpN, idx = ms.indexOf(S.month), cols = ms.slice(Math.max(0, idx - n + 1), idx + 1);
+  const n = 2, idx = ms.indexOf(S.month), cols = ms.slice(Math.max(0, idx - n + 1), idx + 1);
   const cs = new Map();
   S.rows.filter((r) => cols.includes(r.month)).forEach((r) => { const o = cs.get(r.category) || {}; o[r.month] = (o[r.month] || 0) + eff(r); cs.set(r.category, o); });
   const lastM = cols[cols.length - 1], prevM = cols[cols.length - 2];
-  const pl = getPlan(S.month); (pl ? pl.items : []).forEach((i) => { if (!cs.has(i.c)) cs.set(i.c, {}); });
+  const pl = getPlan(S.month), pm = {}; (pl ? pl.items : []).forEach((i) => { pm[i.c] = (pm[i.c] || 0) + i.x; if (!cs.has(i.c)) cs.set(i.c, {}); });
+  const pcell = (v) => '<td class="num est">' + (pl ? (v ? nf.format(Math.round(v)) : '–') : '') + '</td>';
   const chg = (a, b) => { const d = a - b; return '<td class="num ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (Math.round(d) ? (d > 0 ? '▲ ' : '▼ ') + nf.format(Math.abs(Math.round(d))) : '–') + '</td>'; };
-  const head = '<tr><th>סוג הוצאה</th>' + cols.map((m) => '<th class="num">' + MONTHS[+m.slice(5) - 1].slice(0, 3) + ' ' + m.slice(2, 4) + '</th>').join('') + (prevM ? '<th class="num">שינוי</th>' : '') + '</tr>';
+  const head = '<tr><th>סוג הוצאה</th>' + cols.map((m) => '<th class="num">' + MONTHS[+m.slice(5) - 1].slice(0, 3) + ' ' + m.slice(2, 4) + '</th>').join('') + (prevM ? '<th class="num">שינוי</th>' : '') + '<th class="num est">צפי</th></tr>';
   const gm = new Map(); [...cs].forEach(([c, o]) => { const g = gOf(c); if (!gm.has(g)) gm.set(g, []); gm.get(g).push({c, o}); });
   const gorder = GROUPS.map((g) => g[0]);
   let body = '';
   [...gm].sort((a, b) => ((gorder.indexOf(a[0]) + 99) % 99) - ((gorder.indexOf(b[0]) + 99) % 99)).forEach(([g, items]) => {
     const gs = (m) => items.reduce((t, x) => t + (x.o[m] || 0), 0), op = S.open.has('g:' + g);
-    body += '<tr class="gr" data-act="grp" data-v="g:' + esc(g) + '"><td>' + (op ? '▾ ' : '◂ ') + esc(g) + '</td>' + cols.map((m) => '<td class="num">' + (gs(m) ? nf.format(Math.round(gs(m))) : '–') + '</td>').join('') + (prevM ? chg(gs(lastM), gs(prevM)) : '') + '</tr>';
-    if (op) items.sort((a, b) => (b.o[lastM] || 0) - (a.o[lastM] || 0)).forEach((l) => { body += '<tr><td class="sub">' + esc(l.c) + '</td>' + cols.map((m) => '<td class="num">' + (l.o[m] ? nf.format(Math.round(l.o[m])) : '–') + '</td>').join('') + (prevM ? chg(l.o[lastM] || 0, prevM ? (l.o[prevM] || 0) : 0) : '') + '</tr>'; });
+    body += '<tr class="gr" data-act="grp" data-v="g:' + esc(g) + '"><td>' + (op ? '▾ ' : '◂ ') + esc(g) + '</td>' + cols.map((m) => '<td class="num">' + (gs(m) ? nf.format(Math.round(gs(m))) : '–') + '</td>').join('') + (prevM ? chg(gs(lastM), gs(prevM)) : '') + pcell(items.reduce((t, x) => t + (pm[x.c] || 0), 0)) + '</tr>';
+    if (op) items.sort((a, b) => (b.o[lastM] || 0) - (a.o[lastM] || 0)).forEach((l) => { body += '<tr><td class="sub">' + esc(l.c) + '</td>' + cols.map((m) => '<td class="num">' + (l.o[m] ? nf.format(Math.round(l.o[m])) : '–') + '</td>').join('') + (prevM ? chg(l.o[lastM] || 0, l.o[prevM] || 0) : '') + pcell(pm[l.c] || 0) + '</tr>'; });
   });
-  const foot = '<tr class="tot"><td>סה"כ</td>' + cols.map((m) => '<td class="num">' + nf.format(Math.round(tot(m))) + '</td>').join('') + (prevM ? '<td class="num">' + (tot(lastM) - tot(prevM) ? (tot(lastM) > tot(prevM) ? '▲ ' : '▼ ') + nf.format(Math.abs(Math.round(tot(lastM) - tot(prevM)))) : '–') + '</td>' : '') + '</tr>';
+  const foot = '<tr class="tot"><td>סה"כ</td>' + cols.map((m) => '<td class="num">' + nf.format(Math.round(tot(m))) + '</td>').join('') + (prevM ? '<td class="num">' + (tot(lastM) - tot(prevM) ? (tot(lastM) > tot(prevM) ? '▲ ' : '▼ ') + nf.format(Math.abs(Math.round(tot(lastM) - tot(prevM)))) : '–') + '</td>' : '') + pcell(pl ? pl.total : 0) + '</tr>';
   return monthBar() + pieHtml() + '<section class="card"><h2>הוצאות לפי חודש</h2><div class="legend">' + accts().map((a, k) => '<span><i style="background:' + AC[k % AC.length] + '"></i>חשבון ' + a + '</span>').join('') + '</div>' + svg + '<p class="note">לחיצה על עמודה בוחרת את החודש להשוואה.</p></section>' +
-    '<section class="card"><h2>השוואה לפי סוג הוצאה</h2><p class="note">מסתיים ב' + mlabel(S.month) + '. הסכומים בשקלים.</p><div class="seg">' + [2, 3, 4, 6].map((k) => '<button data-act="cmpn" data-v="' + k + '" aria-pressed="' + (S.cmpN === k) + '">' + k + ' חודשים</button>').join('') + '</div><div class="scroll"><table class="cmp">' + head + body + foot + '</table></div></section>';
+    '<section class="card"><h2>השוואה לפי סוג הוצאה</h2><p class="note">שני החודשים האחרונים עד ' + mlabel(S.month) + ', והצפי החודשי. הסכומים בשקלים.</p><div class="scroll"><table class="cmp">' + head + body + foot + '</table></div></section>';
 }
 const FONTS = {heebo: ['Heebo', 'Heebo'], assistant: ['Assistant', 'Assistant'], rubik: ['Rubik', 'Rubik'], system: ['גופן המערכת', 'system-ui'], serif: ['עם סריפים', 'Frank Ruhl Libre']};
 const SIZES = [[14, 'קטן'], [16, 'רגיל'], [18, 'גדול'], [20, 'גדול מאוד']];
