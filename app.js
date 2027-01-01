@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v1.5';
+const VERSION = 'v1.6';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -235,6 +235,7 @@ function forecastFn(tx, month, baseMode) {
 }
 // ---------- fixed monthly estimate (plan) ----------
 const miOf = (k) => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7));
+const prevMonthOf = (k) => prevM(k);
 const prevM = (k) => { const n = miOf(k) - 2; return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
 const planFrom = () => (S.plan && S.plan.from) || '9999-99';
 function txForPlan(before) { return S.rows.filter((r) => !before || r.month < before).map((r) => Object.assign({}, r, {amount: eff(r), manual: r.kind === 'manual'})); }
@@ -420,7 +421,7 @@ function cmpView() {
     svg += '<g data-act="month2" data-v="' + m + '" style="cursor:pointer">' + rects + '<text x="' + (x + bw / 2) + '" y="' + (y(sum) - 5) + '" text-anchor="middle" font-size="10" font-weight="' + (sel ? 700 : 400) + '" fill="currentColor">' + nf.format(Math.round(sum)) + '</text><text x="' + (x + bw / 2) + '" y="' + (H - bot + 15) + '" text-anchor="middle" font-size="11" font-weight="' + (sel ? 700 : 400) + '" fill="currentColor">' + MONTHS[+m.slice(5) - 1].slice(0, 4) + ' ' + m.slice(2, 4) + '</text>' + (sel ? '<rect x="' + x + '" y="' + (H - 6) + '" width="' + bw + '" height="3" rx="1.5" fill="currentColor"/>' : '') + '</g>';
   });
   svg += '</svg>';
-  const n = 2, idx = ms.indexOf(S.month), cols = ms.slice(Math.max(0, idx - n + 1), idx + 1);
+  const n = 2, endM = S.month >= curYM() ? prevMonthOf(S.month) : S.month, idx = ms.indexOf(endM), cols = ms.slice(Math.max(0, idx - n + 1), idx + 1);
   const cs = new Map();
   S.rows.filter((r) => cols.includes(r.month)).forEach((r) => { const o = cs.get(r.category) || {}; o[r.month] = (o[r.month] || 0) + eff(r); cs.set(r.category, o); });
   const lastM = cols[cols.length - 1], prevM = cols[cols.length - 2];
@@ -438,7 +439,7 @@ function cmpView() {
   });
   const foot = '<tr class="tot"><td>סה"כ</td>' + cols.map((m) => '<td class="num">' + nf.format(Math.round(tot(m))) + '</td>').join('') + (prevM ? '<td class="num">' + (tot(lastM) - tot(prevM) ? (tot(lastM) > tot(prevM) ? '▲ ' : '▼ ') + nf.format(Math.abs(Math.round(tot(lastM) - tot(prevM)))) : '–') + '</td>' : '') + pcell(pl ? pl.total : 0) + '</tr>';
   return monthBar() + pieHtml() + '<section class="card"><h2>הוצאות לפי חודש</h2><div class="legend">' + accts().map((a, k) => '<span><i style="background:' + AC[k % AC.length] + '"></i>חשבון ' + a + '</span>').join('') + '</div>' + svg + '<p class="note">לחיצה על עמודה בוחרת את החודש להשוואה.</p></section>' +
-    '<section class="card"><h2>השוואה לפי סוג הוצאה</h2><p class="note">שני החודשים האחרונים עד ' + mlabel(S.month) + ', והצפי החודשי. הסכומים בשקלים.</p><div class="scroll"><table class="cmp">' + head + body + foot + '</table></div></section>';
+    '<section class="card"><h2>השוואה לפי סוג הוצאה</h2><p class="note">שני החודשים המלאים האחרונים (עד ' + mlabel(endM) + '), והצפי ל' + mlabel(S.month) + '. הסכומים בשקלים.</p><div class="scroll"><table class="cmp">' + head + body + foot + '</table></div></section>';
 }
 const FONTS = {heebo: ['Heebo', 'Heebo'], assistant: ['Assistant', 'Assistant'], rubik: ['Rubik', 'Rubik'], system: ['גופן המערכת', 'system-ui'], serif: ['עם סריפים', 'Frank Ruhl Libre']};
 const SIZES = [[14, 'קטן'], [16, 'רגיל'], [18, 'גדול'], [20, 'גדול מאוד']];
