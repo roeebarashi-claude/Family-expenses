@@ -1,4 +1,5 @@
 'use strict';
+const VERSION = '2027-01-01 · 3';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -451,7 +452,7 @@ function setView() {
     '<section class="card"><h2>דוח</h2><button class="primary" data-act="export">ייצוא לאקסל</button></section>' +
     (edit && !S.cfg.local ? '<section class="card"><h2>שיתוף לצפייה</h2><p class="note">קישור שפותח את האפליקציה בקריאה בלבד, בלי חשבון Claude.</p><button class="ghost" data-act="sharelink">העתקת קישור צפייה</button>' + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>' +
       '<section class="card"><h2>ייבוא נתונים קיימים</h2><p class="note">קובץ seed.json. מייבאים פעם אחת בלבד.</p><label class="ghost upbtn">בחירת קובץ ייבוא<input id="seed" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>' + (S.msg ? '<p class="note ' + (S.msg[0] === '✓' ? 'okmsg' : 'badmsg') + '">' + esc(S.msg) + '</p>' : '') + '</section>' : '') +
-    '<section class="card"><h2>חיבור</h2><p class="note">' + (S.err ? esc(S.err) : (edit ? 'מחובר במצב עריכה.' : 'מחובר במצב צפייה.')) + '</p><button class="ghost" data-act="logout">התנתקות / הגדרה מחדש</button></section>';
+    '<section class="card"><h2>חיבור</h2><p class="note">גרסה ' + VERSION + '</p><p class="note">' + (S.err ? esc(S.err) : (edit ? 'מחובר במצב עריכה.' : 'מחובר במצב צפייה.')) + '</p><button class="ghost" data-act="logout">התנתקות / הגדרה מחדש</button></section>';
 }
 function setupView() {
   return '<section class="card"><h1>הוצאות המשפחה</h1><p class="note">הדביקו את כתובת השרת וקוד הגישה, או פתחו קישור שיתוף שקיבלתם.</p><form id="cf" class="form"><label>כתובת השרת (Apps Script)<input name="url" type="url" required></label><label>קוד עריכה (או קוד צפייה)<input name="token" type="password" required></label><label>קוד צפייה לשיתוף (לא חובה)<input name="vt" type="password"></label><button class="primary">חיבור</button></form></section><section class="card"><h2>בלי שרת</h2><p class="note">להתחלה מהירה: הנתונים נשמרים רק במכשיר הזה, בלי שיתוף עם מכשיר אחר.</p><button class="ghost" data-act="local">שימוש במכשיר הזה בלבד</button></section>';
