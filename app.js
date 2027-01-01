@@ -434,9 +434,19 @@ function applyPref() {
   const f = FONTS[S.pref.ff] || FONTS.heebo, r = document.documentElement;
   r.style.setProperty('--ff', "'" + f[1] + "', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"); r.style.fontSize = S.pref.fs + 'px';
 }
+function planSettings() {
+  if (!canEdit()) return '';
+  if (!S.plan) return '<section class="card"><h2>צפי חודשי</h2><p class="note">הצפי ייווצר אוטומטית אחרי טעינת הנתונים.</p></section>';
+  const sums = new Map(); S.plan.base.forEach((i) => sums.set(i.c, (sums.get(i.c) || 0) + i.x));
+  const rows = [...sums].sort((a, b) => b[1] - a[1]).map(([c, v]) => '<label style="flex-direction:row;align-items:center;gap:.6rem"><span style="flex:1;color:var(--fg);font-size:.9rem">' + esc(c) + '</span><input class="pe" data-c="' + esc(c) + '" data-o="' + v + '" type="number" inputmode="numeric" value="' + v + '" style="width:6.5rem"></label>').join('');
+  return '<section class="card"><h2>צפי חודשי</h2><p class="note">הצפי החודשי לכל סוג הוצאה. שינוי חל מהחודש הנוכחי, וחודשים שעברו נשארים כמו שהיו.</p>' + rows +
+    '<button class="primary" data-act="plansave">שמירת השינויים</button>' +
+    '<h2 style="margin-top:.6rem">הוספת צפי לסוג הוצאה</h2><label>סוג הוצאה<select id="pa-c">' + catOptions('') + '</select></label><label>צפי חודשי (₪)<input id="pa-v" type="number" inputmode="numeric"></label><button class="ghost" data-act="planadd">הוספה</button>' +
+    '<button class="ghost" data-act="planrebuild">' + (S.rb ? 'לחץ שוב לאישור: בניית צפי חדש מהנתונים' : 'בניית הצפי מחדש מהנתונים') + '</button>' + (S.rb ? '<p class="note badmsg">זה מוחק את הצפי הנוכחי ואת הצפי ששמור לחודשים שעברו, ובונה אותם מחדש.</p>' : '') + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>';
+}
 function setView() {
   const edit = canEdit();
-  return '<section class="card"><h2>גופן</h2><label>סוג גופן<div class="seg wrap">' + Object.entries(FONTS).map(([k, v]) => '<button data-act="ff" data-v="' + k + '" aria-pressed="' + (S.pref.ff === k) + '" style="font-family:\'' + v[1] + '\'">' + v[0] + '</button>').join('') + '</div></label><label>גודל טקסט<div class="seg">' + SIZES.map((z) => '<button data-act="fs" data-v="' + z[0] + '" aria-pressed="' + (S.pref.fs === z[0]) + '">' + z[1] + '</button>').join('') + '</div></label><p class="note">ההעדפות נשמרות במכשיר הזה.</p></section>' +
+  return planSettings() + '<section class="card"><h2>גופן</h2><label>סוג גופן<div class="seg wrap">' + Object.entries(FONTS).map(([k, v]) => '<button data-act="ff" data-v="' + k + '" aria-pressed="' + (S.pref.ff === k) + '" style="font-family:\'' + v[1] + '\'">' + v[0] + '</button>').join('') + '</div></label><label>גודל טקסט<div class="seg">' + SIZES.map((z) => '<button data-act="fs" data-v="' + z[0] + '" aria-pressed="' + (S.pref.fs === z[0]) + '">' + z[1] + '</button>').join('') + '</div></label><p class="note">ההעדפות נשמרות במכשיר הזה.</p></section>' +
     '<section class="card"><h2>דוח</h2><button class="primary" data-act="export">ייצוא לאקסל</button></section>' +
     (edit && !S.cfg.local ? '<section class="card"><h2>שיתוף לצפייה</h2><p class="note">קישור שפותח את האפליקציה בקריאה בלבד, בלי חשבון Claude.</p><button class="ghost" data-act="sharelink">העתקת קישור צפייה</button>' + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>' +
       '<section class="card"><h2>ייבוא נתונים קיימים</h2><p class="note">קובץ seed.json. מייבאים פעם אחת בלבד.</p><label class="ghost upbtn">בחירת קובץ ייבוא<input id="seed" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>' + (S.msg ? '<p class="note ' + (S.msg[0] === '✓' ? 'okmsg' : 'badmsg') + '">' + esc(S.msg) + '</p>' : '') + '</section>' : '') +
@@ -484,7 +494,7 @@ function render() {
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, v = t.dataset.v;
-  if (a === 'tab') { S.tab = v; S.msg = ''; window.scrollTo(0, 0); }
+  if (a === 'tab') { S.tab = v; S.msg = ''; S.rb = false; window.scrollTo(0, 0); }
   else if (a === 'month' || a === 'month2') S.month = v;
   else if (a === 'acct') S.acct = v;
   else if (a === 'grp') { if (S.open.has(v)) S.open.delete(v); else S.open.add(v); }
@@ -501,6 +511,9 @@ document.addEventListener('click', async (e) => {
   else if (a === 'qzero') { const q = S.qs[0]; if (q && !q.cat) S.msg = 'בחרו סוג הוצאה (גם להוצאה שלא נספרת).'; else if (q) { await answer(q, q.cat, 0); return; } }
   else if (a === 'pqyes') { const q = planQuestions().find((x) => x.c === v), n = Number($('pq-v').value); if (q && n >= 0) { applyEstimate(v, n); S.plan.asked[v] = q.m1; savePlan(); } }
   else if (a === 'pqno') { const q = planQuestions().find((x) => x.c === v); if (q) { S.plan.asked[v] = q.m1; savePlan(); } }
+  else if (a === 'plansave') { let n = 0; document.querySelectorAll('.pe').forEach((el) => { const x = Number(el.value); if (el.value !== '' && x >= 0 && x !== Number(el.dataset.o)) { applyEstimate(el.dataset.c, x); n++; } }); if (n) savePlan(); S.msg = n ? '✓ עודכנו ' + n + ' סוגי הוצאה' : 'לא היו שינויים'; }
+  else if (a === 'planadd') { const c = $('pa-c').value, x = Number($('pa-v').value); if (c && x >= 0 && $('pa-v').value !== '') { applyEstimate(c, x); savePlan(); S.msg = '✓ נוסף צפי ל' + c; } else S.msg = 'צריך לבחור סוג הוצאה ולהזין סכום'; }
+  else if (a === 'planrebuild') { if (!S.rb) S.rb = true; else { S.rb = false; S.plan = null; ensurePlan(); S.msg = '✓ הצפי נבנה מחדש'; } }
   else if (a === 'qskip') { S.qs.shift(); S.msg = ''; }
   else if (a === 'export') exportXlsx();
   else if (a === 'sharelink') { try { await navigator.clipboard.writeText(location.origin + location.pathname + '#u=' + encodeURIComponent(S.cfg.url) + '&t=' + encodeURIComponent(S.cfg.viewToken || '')); S.msg = '✓ הקישור הועתק'; } catch (er) { S.msg = 'לא הצלחתי להעתיק'; } }
