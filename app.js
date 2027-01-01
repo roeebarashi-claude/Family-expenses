@@ -437,9 +437,10 @@ function applyPref() {
 function planSettings() {
   if (!canEdit()) return '';
   if (!S.plan) return '<section class="card"><h2>צפי חודשי</h2><p class="note">הצפי ייווצר אוטומטית אחרי טעינת הנתונים.</p></section>';
+  if (!S.open.has('__ps')) return '<section class="card"><button class="ghost" data-act="grp" data-v="__ps" style="justify-content:space-between"><b>צפי חודשי · עדכון</b><span>◂</span></button></section>';
   const sums = new Map(); S.plan.base.forEach((i) => sums.set(i.c, (sums.get(i.c) || 0) + i.x));
   const rows = [...sums].sort((a, b) => b[1] - a[1]).map(([c, v]) => '<label style="flex-direction:row;align-items:center;gap:.6rem"><span style="flex:1;color:var(--fg);font-size:.9rem">' + esc(c) + '</span><input class="pe" data-c="' + esc(c) + '" data-o="' + v + '" type="number" inputmode="numeric" value="' + v + '" style="width:6.5rem"></label>').join('');
-  return '<section class="card"><h2>צפי חודשי</h2><p class="note">הצפי החודשי לכל סוג הוצאה. שינוי חל מהחודש הנוכחי, וחודשים שעברו נשארים כמו שהיו.</p>' + rows +
+  return '<section class="card"><button class="ghost" data-act="grp" data-v="__ps" style="justify-content:space-between"><b>צפי חודשי · עדכון</b><span>▾</span></button><p class="note">הצפי החודשי לכל סוג הוצאה. שינוי חל מהחודש הנוכחי, וחודשים שעברו נשארים כמו שהיו.</p>' + rows +
     '<button class="primary" data-act="plansave">שמירת השינויים</button>' +
     '<h2 style="margin-top:.6rem">הוספת צפי לסוג הוצאה</h2><label>סוג הוצאה<select id="pa-c">' + catOptions('') + '</select></label><label>צפי חודשי (₪)<input id="pa-v" type="number" inputmode="numeric"></label><button class="ghost" data-act="planadd">הוספה</button>' +
     '<button class="ghost" data-act="planrebuild">' + (S.rb ? 'לחץ שוב לאישור: בניית צפי חדש מהנתונים' : 'בניית הצפי מחדש מהנתונים') + '</button>' + (S.rb ? '<p class="note badmsg">זה מוחק את הצפי הנוכחי ואת הצפי ששמור לחודשים שעברו, ובונה אותם מחדש.</p>' : '') + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>';
