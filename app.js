@@ -26,7 +26,8 @@ try { S.cfg = JSON.parse(localStorage.getItem('cfg') || 'null'); S.rows = JSON.p
 try { const pc = JSON.parse(localStorage.getItem('plan') || 'null'); if (pc && pc.base) S.plan = pc; } catch (e) {}
 try { Object.assign(S.pref, JSON.parse(localStorage.getItem('pref') || '{}')); } catch (e) {}
 const eff = (r) => (r.net === '' || r.net === null || r.net === undefined ? r.amount : r.net);
-const fixCat = (r) => { for (const f of CFG.force || []) if (String(r.merchant).startsWith(f.m)) return f.to; for (const m of CFG.remap || []) if (String(r.category) === m.cat) return String(r.merchant).includes(m.contains) ? m.to : m.otherwise; return String(r.category); };
+const mapCat = (c) => ((CFG.merge || {})[c] || c);
+const fixCat = (r) => { const c0 = mapCat(String(r.category)); r = Object.assign({}, r, {category: c0}); for (const f of CFG.force || []) if (String(r.merchant).startsWith(f.m)) return f.to; for (const m of CFG.remap || []) if (String(r.category) === m.cat) return String(r.merchant).includes(m.contains) ? m.to : m.otherwise; return String(r.category); };
 const norm = (r) => ({id: String(r.id), card: String(r.card), account: String(r.account), date: String(r.date).slice(0, 10), month: String(r.month).slice(0, 7), merchant: String(r.merchant), category: fixCat(r), amount: Number(r.amount), net: r.net === '' || r.net === null || r.net === undefined ? '' : Number(r.net), bill: String(r.bill || ''), kind: String(r.kind || 'credit'), note: String(r.note || '')});
 
 // ---------- api ----------
@@ -50,6 +51,7 @@ async function refresh() {
     const j = await api('list');
     const cr = j.rows.find((r) => r.kind === 'config'); if (cr) { try { applyCfg(JSON.parse(cr.note)); } catch (e) {} }
     const pr = j.rows.find((r) => r.kind === 'plan'); if (pr) { try { S.plan = JSON.parse(pr.note); } catch (e) {} }
+    if (S.plan) { S.plan.base.forEach((i) => { i.c = mapCat(i.c); }); Object.values(S.plan.snaps).forEach((a) => a.forEach((i) => { i.c = mapCat(i.c); })); }
     S.rows = j.rows.filter((r) => r.kind !== 'config' && r.kind !== 'plan').map(norm); S.edit = !!j.edit; S.err = ''; S.fresh = true;
     S.loaded = true; localStorage.setItem('rows', JSON.stringify(S.rows));
     const cfg = Object.assign({}, S.cfg, {edit: S.edit}); localStorage.setItem('cfg', JSON.stringify(cfg)); S.cfg = cfg;
