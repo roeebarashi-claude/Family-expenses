@@ -20,8 +20,9 @@ const cardLabel = (c) => (/^\d+$/.test(String(c)) ? 'כרטיס ' + c : String(c
 const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
 // ---------- state ----------
-const S = {cfg: null, rows: [], loaded: false, err: '', month: '', acct: '', cat: '', tab: 'sum', open: new Set(), q: '', cmpN: 3, pref: {ff: 'heebo', fs: 16}, qs: [], log: [], busy: false, edit: false, modal: null, msg: ''};
+const S = {cfg: null, rows: [], loaded: false, err: '', month: '', acct: '', cat: '', tab: 'sum', open: new Set(), q: '', cmpN: 3, pref: {ff: 'heebo', fs: 16}, plan: null, pqv: {}, qs: [], log: [], busy: false, edit: false, modal: null, msg: ''};
 try { S.cfg = JSON.parse(localStorage.getItem('cfg') || 'null'); S.rows = JSON.parse(localStorage.getItem('rows') || '[]'); S.loaded = S.rows.length > 0; } catch (e) {}
+try { const pc = JSON.parse(localStorage.getItem('plan') || 'null'); if (pc && pc.base) S.plan = pc; } catch (e) {}
 try { Object.assign(S.pref, JSON.parse(localStorage.getItem('pref') || '{}')); } catch (e) {}
 const eff = (r) => (r.net === '' || r.net === null || r.net === undefined ? r.amount : r.net);
 const fixCat = (r) => { for (const f of CFG.force || []) if (String(r.merchant).startsWith(f.m)) return f.to; for (const m of CFG.remap || []) if (String(r.category) === m.cat) return String(r.merchant).includes(m.contains) ? m.to : m.otherwise; return String(r.category); };
@@ -47,7 +48,8 @@ async function refresh() {
   try {
     const j = await api('list');
     const cr = j.rows.find((r) => r.kind === 'config'); if (cr) { try { applyCfg(JSON.parse(cr.note)); } catch (e) {} }
-    S.rows = j.rows.filter((r) => r.kind !== 'config').map(norm); S.edit = !!j.edit; S.err = '';
+    const pr = j.rows.find((r) => r.kind === 'plan'); if (pr) { try { S.plan = JSON.parse(pr.note); } catch (e) {} }
+    S.rows = j.rows.filter((r) => r.kind !== 'config' && r.kind !== 'plan').map(norm); S.edit = !!j.edit; S.err = ''; S.fresh = true;
     S.loaded = true; localStorage.setItem('rows', JSON.stringify(S.rows));
     const cfg = Object.assign({}, S.cfg, {edit: S.edit}); localStorage.setItem('cfg', JSON.stringify(cfg)); S.cfg = cfg;
   } catch (e) { S.err = e.message === 'auth' ? 'הקוד לא תקין. הגדירו מחדש.' : 'אין חיבור לשרת. מוצגים נתונים שמורים.'; }
@@ -188,14 +190,14 @@ function exportXlsx() {
 
 
 // ---------- forecast (end of current month) ----------
-function forecastFn(tx, month) {
+function forecastFn(tx, month, baseMode) {
   const [y, m] = month.split('-').map(Number), daysIn = new Date(y, m, 0).getDate();
   const mi = (k) => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7));
   const ruleOf = (r) => RECUR.find((x) => (r.manual ? (x.src && x.c === r.category) : x.m === r.merchant));
   const credit = tx.filter((r) => !r.manual);
   const inMonth = credit.filter((r) => r.month === month && r.date.slice(0, 7) === month);
   const lastDay = inMonth.length ? Math.max(...inMonth.map((r) => Number(r.date.slice(8, 10)))) : 0;
-  const remDays = daysIn - lastDay;
+  const remDays = baseMode ? 30 : daysIn - lastDay;
   const groups = new Map();
   for (const r of tx) {
     const ru = ruleOf(r);
@@ -207,12 +209,12 @@ function forecastFn(tx, month) {
   const rows = [];
   for (const g of groups.values()) {
     const ms = [...g.months.keys()].sort(), last = ms[ms.length - 1];
-    if (g.months.has(month)) continue;
+    if (!baseMode && g.months.has(month)) continue;
     const diff = mi(month) - mi(last);
     if (diff <= 0) continue;
-    const amt = g.rule.amt || g.months.get(last), base = {label: g.merchant, sub: g.category, category: g.category, account: g.account, card: g.card, amount: c2(amt)};
-    if (g.rule.t === 'monthly' && diff <= 3) rows.push(Object.assign({kind: 'monthly'}, base));
-    if (g.rule.t === 'bimonthly' && diff >= 2 && diff <= 6) rows.push(Object.assign({kind: 'bimonthly'}, base));
+    const amt = g.rule.amt || g.months.get(last), base = {last, label: g.merchant, sub: g.category, category: g.category, account: g.account, card: g.card, amount: c2(amt)};
+    if (g.rule.t === 'monthly' && diff <= (baseMode ? 6 : 3)) rows.push(Object.assign({kind: 'monthly'}, base));
+    if (g.rule.t === 'bimonthly' && (baseMode ? diff <= 12 : diff >= 2 && diff <= 6)) rows.push(Object.assign({kind: 'bimonthly'}, base));
   }
   const dates = credit.map((r) => r.date).sort(), end = dates[dates.length - 1] || todayISO();
   const endMs = Date.parse(end + 'T00:00:00Z'), startMs = Math.max(Date.parse(COVER_START + 'T00:00:00Z'), endMs - 90 * 86400000);
@@ -228,9 +230,63 @@ function forecastFn(tx, month) {
   rows.sort((x, z) => order[x.kind] - order[z.kind] || z.amount - x.amount);
   return {rows, remDays, rem: c2(rows.reduce((s, r) => s + r.amount, 0))};
 }
-function getForecast() {
-  if (S.month !== curYM()) return null;
-  return forecastFn(S.rows.map((r) => Object.assign({}, r, {amount: eff(r), manual: r.kind === 'manual'})), S.month);
+// ---------- fixed monthly estimate (plan) ----------
+const miOf = (k) => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7));
+const prevM = (k) => { const n = miOf(k) - 2; return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
+const planFrom = () => (S.plan && S.plan.from) || '9999-99';
+function txForPlan(before) { return S.rows.filter((r) => !before || r.month < before).map((r) => Object.assign({}, r, {amount: eff(r), manual: r.kind === 'manual'})); }
+function ensurePlan() {
+  if (S.plan || !S.fresh || !canEdit() || !S.rows.length) return;
+  const cur = curYM(), f = forecastFn(txForPlan(cur), cur, true);
+  const cs = (COVER_START || '').slice(0, 7), from = cs > '2000' ? nextM(cs) : cur;
+  S.plan = {from, base: f.rows.map((r) => ({k: r.kind[0], l: r.label, c: r.category, a: r.account, d: String(r.card), x: Math.round(r.amount), n: r.last})), snaps: {}, asked: {}};
+  savePlan();
+}
+const nextM = (k) => { const n = miOf(k); return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
+let planTimer = null;
+function savePlan() {
+  clearTimeout(planTimer);
+  planTimer = setTimeout(async () => {
+    if (!S.plan || !canEdit()) return;
+    const keys = Object.keys(S.plan.snaps).sort(); while (keys.length > 12) delete S.plan.snaps[keys.shift()];
+    try { await api('upsert', {rows: [{id: 'plan', card: '', account: '', date: '2026-01-01', month: '2026-01', merchant: 'plan', category: 'plan', amount: 0, net: '', bill: '', kind: 'plan', note: JSON.stringify(S.plan)}]}); localStorage.setItem('plan', JSON.stringify(S.plan)); } catch (e) {}
+  }, 400);
+}
+function getPlan(month) {
+  ensurePlan();
+  if (!S.plan || month < S.plan.from) return null;
+  let items = S.plan.snaps[month];
+  if (!items) {
+    items = S.plan.base.filter((b) => b.k !== 'b' || (((miOf(month) - miOf(b.n || month)) % 2) + 2) % 2 === 0);
+    if (month <= curYM() && canEdit()) { S.plan.snaps[month] = items; savePlan(); }
+  }
+  return {items, total: items.reduce((t, i) => t + i.x, 0)};
+}
+function planQuestions() {
+  const out = [], cur = curYM();
+  if (!S.plan || !canEdit()) return out;
+  const m1 = prevM(cur), m2 = prevM(m1);
+  if (m2 < S.plan.from) return out;
+  const p1 = getPlan(m1), p2 = getPlan(m2);
+  if (!p1 || !p2) return out;
+  const cats = new Set([...p1.items, ...p2.items, ...S.rows.filter((r) => r.month === m1 || r.month === m2)].map((r) => r.category || r.c));
+  cats.forEach((c) => {
+    if ((S.plan.asked[c] || '') >= m1 || c === 'plan') return;
+    const act = (m) => S.rows.filter((r) => r.month === m && r.category === c).reduce((t, r) => t + eff(r), 0), pl = (p) => p.items.filter((i) => i.c === c).reduce((t, i) => t + i.x, 0);
+    const a1 = act(m1), a2 = act(m2), q1 = pl(p1), q2 = pl(p2), d1 = a1 - q1, d2 = a2 - q2;
+    const thr = Math.max(150, 0.25 * Math.max(q1, q2));
+    if (Math.abs(d1) > thr && Math.abs(d2) > thr && Math.sign(d1) === Math.sign(d2)) out.push({c, m1, m2, a1, a2, q: q1, prop: Math.round((a1 + a2) / 2 / 10) * 10});
+  });
+  return out;
+}
+function applyEstimate(c, total) {
+  const scale = (items) => { const mine = items.filter((i) => i.c === c), sum = mine.reduce((t, i) => t + i.x, 0); if (mine.length && sum > 0) mine.forEach((i) => { i.x = Math.round(i.x * total / sum); }); return mine.length > 0 && sum > 0; };
+  if (!scale(S.plan.base)) {
+    const rs = S.rows.filter((r) => r.category === c).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 10);
+    S.plan.base = S.plan.base.filter((i) => i.c !== c);
+    if (total > 0) S.plan.base.push({k: 'v', l: c, c, a: rs[0] ? rs[0].account : '', d: rs[0] ? String(rs[0].card) : '', x: Math.round(total)});
+  }
+  delete S.plan.snaps[curYM()]; // the current month picks up the new estimate
 }
 
 // ---------- views ----------
@@ -249,44 +305,53 @@ function monthBar() {
 }
 function sumView() {
   const all = S.rows.filter((r) => r.month === S.month), rows = all.filter((r) => !S.acct || r.account === S.acct);
-  const fc = getForecast(), frows = fc ? fc.rows.filter((r) => !S.acct || r.account === S.acct) : [];
-  const sp = (f) => all.filter(f).reduce((s, r) => s + eff(r), 0), fr = (f) => frows.filter(f).reduce((s, r) => s + r.amount, 0);
-  const tot = rows.reduce((s, r) => s + eff(r), 0), ac = accts().map((a) => ({a, v: sp((r) => r.account === a), f: 0}));
-  ac.forEach((x) => { x.f = fc ? x.v + fc.rows.filter((r) => r.account === x.a).reduce((t, r) => t + r.amount, 0) : 0; });
-  const totAll = ac.reduce((t, x) => t + x.v, 0);
-  // categories
+  const pl = getPlan(S.month), fc = !!pl, frows = pl ? pl.items.filter((i) => !S.acct || i.a === S.acct) : [];
+  const sp = (f) => all.filter(f).reduce((s, r) => s + eff(r), 0), fr = (f) => frows.filter(f).reduce((s, i) => s + i.x, 0);
+  const tot = rows.reduce((s, r) => s + eff(r), 0), ac = accts().map((a) => ({a, v: sp((r) => r.account === a), f: pl ? pl.items.filter((i) => i.a === a).reduce((t, i) => t + i.x, 0) : 0}));
+  const totAll = ac.reduce((t, x) => t + x.v, 0), planAll = pl ? pl.total : 0;
   const cat = new Map(); rows.forEach((r) => cat.set(r.category, (cat.get(r.category) || 0) + eff(r)));
-  const cats = new Set([...cat.keys(), ...frows.map((r) => r.category)]);
-  const list = [...cats].map((c) => ({c, v: cat.get(c) || 0, f: fc ? (cat.get(c) || 0) + fr((r) => r.category === c) : 0, g: gOf(c)}));
+  const cats = new Set([...cat.keys(), ...frows.map((i) => i.c)]);
+  const list = [...cats].map((c) => ({c, v: cat.get(c) || 0, f: fr((i) => i.c === c), g: gOf(c)}));
   const max = Math.max(1, ...list.map((x) => x.v));
+  const pctOf = (v, f, share) => (fc ? (f > 0 ? Math.round(v / f * 100) + '%' : '—') : Math.round(share) + '%');
+  const barW = (v, f, share) => (fc ? (f > 0 ? Math.min(100, v / f * 100) : (v > 0 ? 100 : 0)) : share);
+  const over = (v, f) => (fc && f > 0 && v > f * 1.0001 ? ' over' : '');
   const groups = new Map(); list.forEach((x) => { if (!groups.has(x.g)) groups.set(x.g, []); groups.get(x.g).push(x); });
   const order = GROUPS.map((g) => g[0]);
   let catHtml = '';
   [...groups].sort((a, b) => ((order.indexOf(a[0]) + 99) % 99) - ((order.indexOf(b[0]) + 99) % 99)).forEach(([g, items]) => {
-    const gv = items.reduce((s, i) => s + i.v, 0), gf = items.reduce((s, i) => s + i.f, 0), gp = fc && gf > 0 ? Math.round(gv / gf * 100) : (tot ? Math.round(gv / tot * 100) : 0), op = S.open.has('g:' + g);
-    catHtml += '<button class="grp" data-act="grp" data-v="g:' + esc(g) + '"><span class="car">' + (op ? '▾' : '◂') + '</span><span class="gn">' + esc(g) + '</span><span class="num">' + money(gv) + '</span>' + fcSpan(gf) + '<span class="pct num">' + gp + '%</span></button>';
-    if (op) items.sort((a, b) => b.v - a.v).forEach((i) => { catHtml += '<button class="catrow" data-act="cat" data-v="' + esc(i.c) + '"><div class="catline"><span class="dot" style="background:' + colorOf(i.c) + '"></span><span class="cn">' + esc(i.c) + '</span><span class="num">' + money(i.v) + '</span>' + fcSpan(i.f) + '<span class="pct num">' + (fc && i.f > 0 ? Math.round(i.v / i.f * 100) : (tot ? Math.round(i.v / tot * 100) : 0)) + '%</span></div><div class="track"><b style="width:' + (fc ? (i.f > 0 ? Math.min(100, i.v / i.f * 100) : 0) : (i.v > 0 ? Math.max(2, i.v / max * 100) : 0)) + '%;background:' + colorOf(i.c) + '"></b></div></button>'; });
+    const gv = items.reduce((s, i) => s + i.v, 0), gf = items.reduce((s, i) => s + i.f, 0), op = S.open.has('g:' + g);
+    catHtml += '<button class="grp" data-act="grp" data-v="g:' + esc(g) + '"><span class="car">' + (op ? '▾' : '◂') + '</span><span class="gn">' + esc(g) + '</span><span class="num">' + money(gv) + '</span>' + fcSpan(gf) + '<span class="pct num' + over(gv, gf) + '">' + pctOf(gv, gf, tot ? gv / tot * 100 : 0) + '</span></button>';
+    if (op) items.sort((a, b) => b.v - a.v).forEach((i) => { catHtml += '<button class="catrow" data-act="cat" data-v="' + esc(i.c) + '"><div class="catline"><span class="dot" style="background:' + colorOf(i.c) + '"></span><span class="cn">' + esc(i.c) + '</span><span class="num">' + money(i.v) + '</span>' + fcSpan(i.f) + '<span class="pct num' + over(i.v, i.f) + '">' + pctOf(i.v, i.f, tot ? i.v / tot * 100 : 0) + '</span></div><div class="track"><b style="width:' + barW(i.v, i.f, i.v > 0 ? Math.max(2, i.v / max * 100) : 0) + '%;background:' + (over(i.v, i.f) ? 'var(--bad)' : colorOf(i.c)) + '"></b></div></button>'; });
   });
-  // cards
   const cm = new Map(); all.forEach((r) => { const k = r.account + '|' + r.card; const o = cm.get(k) || {a: r.account, c: r.card, v: 0, n: 0}; o.v += eff(r); o.n += 1; cm.set(k, o); });
-  (fc ? fc.rows : []).forEach((r) => { const k = r.account + '|' + r.card; if (!cm.has(k)) cm.set(k, {a: r.account, c: r.card, v: 0, n: 0}); });
+  (pl ? pl.items : []).forEach((i) => { const k = i.a + '|' + i.d; if (!cm.has(k)) cm.set(k, {a: i.a, c: i.d, v: 0, n: 0}); });
   const isNum = (c) => /^\d+$/.test(String(c));
   const cl = [...cm.values()].sort((x, z) => (x.a < z.a ? -1 : x.a > z.a ? 1 : (isNum(x.c) !== isNum(z.c) ? (isNum(x.c) ? -1 : 1) : (x.c < z.c ? -1 : 1))));
   const cmax = Math.max(1, ...cl.map((x) => x.v));
   let cardHtml = '';
   cl.forEach((x, i) => {
-    if (i === 0 || cl[i - 1].a !== x.a) { const av = cl.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = fc ? av + fc.rows.filter((r) => r.account === x.a).reduce((s, r) => s + r.amount, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '</div>'; }
-    const f = fc ? x.v + fc.rows.filter((r) => r.account === x.a && r.card === String(x.c)).reduce((s, r) => s + r.amount, 0) : 0;
-    cardHtml += '<div class="catrow"><div class="catline"><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num">' + (fc ? (f > 0 ? Math.round(x.v / f * 100) : 0) + '%' : x.n + ' עסקאות') + '</span></div><div class="track"><b style="width:' + (fc ? (f > 0 ? Math.min(100, x.v / f * 100) : 0) : Math.max(2, x.v / cmax * 100)) + '%;background:' + acol(x.a) + '"></b></div></div>';
+    if (i === 0 || cl[i - 1].a !== x.a) { const av = cl.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
+    const f = pl ? pl.items.filter((t) => t.a === x.a && t.d === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
+    cardHtml += '<div class="catrow"><div class="catline"><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div><div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div></div>';
   });
-  const fcList = fc && S.open.has('__fc') ? ['monthly', 'bimonthly', 'variable'].map((k) => { const kn = {monthly: 'חיובים חודשיים שעוד לא חויבו', bimonthly: 'חיובים דו-חודשיים', variable: 'הוצאות משתנות עד סוף החודש'}[k]; const rs = fc.rows.filter((r) => r.kind === k); return rs.length ? '<div class="note" style="margin-top:10px"><b>' + kn + '</b></div>' + rs.map((r) => '<div class="mrow"><div class="t">' + esc(r.label) + '<small>' + esc(r.sub) + ' · חשבון ' + esc(r.account) + '</small></div><div class="num">' + money(r.amount) + '</div></div>').join('') : ''; }).join('') : '';
+  const kn = {m: 'חיובים חודשיים קבועים', b: 'חיובים דו-חודשיים', v: 'הוצאות משתנות (לפי קצב ממוצע)'};
+  const fcList = fc && S.open.has('__fc') ? ['m', 'b', 'v'].map((k) => { const rs = pl.items.filter((r) => r.k === k).sort((a, b) => b.x - a.x); return rs.length ? '<div class="note" style="margin-top:10px"><b>' + kn[k] + '</b></div>' + rs.map((r) => '<div class="mrow"><div class="t">' + esc(r.l) + '<small>' + esc(r.c) + ' · ' + (k === 'v' ? '' : 'חשבון ') + esc(r.a) + '</small></div><div class="num">' + money(r.x) + '</div></div>').join('') : ''; }).join('') : '';
   const split = totAll ? '<div class="split">' + ac.map((x) => '<i style="width:' + x.v / totAll * 100 + '%;background:' + acol(x.a) + '"></i>').join('') + '</div>' : '';
-  return monthBar() +
-    '<section class="hero"><div class="lbl">סה"כ הוצאות ב' + mlabel(S.month) + (fc ? ' · בסוגריים: צפי לסוף החודש' : '') + '</div><div class="bigrow"><div class="big num">' + money(totAll) + '</div>' + (fc ? '<div class="bigfc num">(' + money(totAll + fc.rem) + ')</div>' : '') + '</div>' + split +
+  const dl = S.month === curYM() ? (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate(); })() : null;
+  return monthBar() + pqHtml() +
+    '<section class="hero"><div class="lbl">סה"כ הוצאות ב' + mlabel(S.month) + (fc ? ' · בסוגריים: הצפי החודשי הקבוע' : '') + '</div><div class="bigrow"><div class="big num">' + money(totAll) + '</div>' + (fc ? '<div class="bigfc num">(' + money(planAll) + ')</div>' : '') + '</div>' + split +
     '<div class="accts">' + ac.map((x) => '<div class="acct" style="border-color:' + acol(x.a) + '"><div class="lbl">חשבון ' + x.a + '</div><b class="num">' + money(x.v) + '</b>' + fcSpan(x.f) + '</div>').join('') + '</div>' +
-    '<p class="lbl">' + all.length + ' עסקאות' + (fc ? ' · ' + fc.remDays + ' ימים נותרו בחודש' : '') + '</p>' + (fc ? '<button class="ghost small" data-act="grp" data-v="__fc">' + (S.open.has('__fc') ? 'הסתרת פירוט הצפי' : 'מה כלול בצפי?') + '</button>' + fcList : '') + '</section>' +
-    '<section class="card"><h2>לאן הכסף הולך</h2><p class="note">לחיצה על סוג מציגה את העסקאות שלו' + (fc ? ' · בסוגריים: צפי לסוף החודש · האחוז והפס: ההוצאה בפועל מתוך הצפי' : '') + '</p>' + acctSeg() + (catHtml || '<p class="note">אין עסקאות בחודש הזה.</p>') + '</section>' +
+    '<p class="lbl">' + all.length + ' עסקאות' + (dl !== null ? ' · ' + dl + ' ימים נותרו בחודש' : '') + (fc ? ' · ' + (planAll > 0 ? Math.round(totAll / planAll * 100) + '% מהצפי' : '') : '') + '</p>' + (fc ? '<button class="ghost small" data-act="grp" data-v="__fc">' + (S.open.has('__fc') ? 'הסתרת פירוט הצפי' : 'מה כלול בצפי?') + '</button>' + fcList : '') + '</section>' +
+    '<section class="card"><h2>לאן הכסף הולך</h2><p class="note">לחיצה על סוג מציגה את העסקאות שלו' + (fc ? ' · בסוגריים: הצפי · האחוז והפס: ההוצאה בפועל מתוך הצפי (באדום: חריגה)' : '') + '</p>' + acctSeg() + (catHtml || '<p class="note">אין עסקאות בחודש הזה.</p>') + '</section>' +
     '<section class="card"><h2>לפי כרטיס אשראי</h2>' + (fc ? '<p class="note">האחוז והפס: ההוצאה בפועל מתוך הצפי</p>' : '') + (cardHtml || '<p class="note">אין עסקאות בחודש הזה.</p>') + '</section>';
+}
+function pqHtml() {
+  const qs = planQuestions();
+  if (!qs.length) return '';
+  const q = qs[0], v = S.pqv[q.c] !== undefined ? S.pqv[q.c] : q.prop;
+  return '<section class="card q"><div class="note">שאלה על הצפי (' + qs.length + ')</div><div class="qm">' + esc(q.c) + '</div><div class="note">ב' + mlabel(q.m2) + ' הוצאת ' + money(q.a2) + ' וב' + mlabel(q.m1) + ' ' + money(q.a1) + ', לעומת צפי של ' + money(q.q) + ' לחודש. נראה ששינוי בדפוס ההוצאה.</div>' +
+    '<label>צפי חודשי חדש (₪)<input id="pq-v" type="number" inputmode="numeric" value="' + v + '" data-c="' + esc(q.c) + '"></label><button class="primary" data-act="pqyes" data-v="' + esc(q.c) + '">עדכון הצפי</button><button class="ghost" data-act="pqno" data-v="' + esc(q.c) + '">להשאיר את הצפי הקיים</button></section>';
 }
 function txView() {
   let rows = S.rows.filter((r) => r.month === S.month && (!S.acct || r.account === S.acct));
@@ -335,7 +400,7 @@ function pieHtml() {
     else paths += '<path d="M100 100 L' + (100 + 90 * Math.cos(a0)) + ' ' + (100 + 90 * Math.sin(a0)) + ' A90 90 0 ' + (f > 0.5 ? 1 : 0) + ' 1 ' + (100 + 90 * Math.cos(a1)) + ' ' + (100 + 90 * Math.sin(a1)) + ' Z" fill="' + col + '" stroke="var(--panel)" stroke-width="2"/>';
     a0 = a1;
   });
-  const leg = l.map((x) => '<div class="catline" style="padding:.3rem 0"><span class="dot" style="background:' + (x[0] === 'אחר' ? '#98a2b3' : colorOf(x[0])) + '"></span><span class="cn">' + esc(x[0]) + '</span><span class="num">' + money(x[1]) + '</span><span class="pct num">' + Math.round(x[1] / tot * 100) + '%</span></div>').join('');
+  const leg = l.map((x) => '<div class="catline" style="padding:.3rem 0"><span class="dot" style="background:' + pc(x) + '"></span><span class="cn">' + esc(x[0]) + '</span><span class="num">' + money(x[1]) + '</span><span class="pct num">' + Math.round(x[1] / tot * 100) + '%</span></div>').join('');
   return '<section class="card"><h2>פילוג הוצאות ב' + mlabel(S.month) + '</h2><svg viewBox="0 0 200 200" role="img" aria-label="פילוג הוצאות" style="width:min(70%,260px);align-self:center">' + paths + '</svg>' + leg + '<p class="note">סה"כ ' + money(tot) + '</p></section>';
 }
 function cmpView() {
@@ -407,6 +472,7 @@ function render() {
   const rt = $('q-rate'); if (rt) rt.oninput = () => { S.qs[0].rate = rt.value; const sh = $('q-sh'); if (sh) sh.textContent = rt.value ? 'בשקלים: ' + money2(c2(S.qs[0].usd * Number(rt.value))) : ''; };
   const qc = $('q-cat'); if (qc) qc.onchange = () => { S.qs[0].cat = qc.value; };
   const qn = $('q-net'); if (qn) qn.oninput = () => { S.qs[0].net = qn.value; };
+  const pv = $('pq-v'); if (pv) pv.oninput = () => { S.pqv[pv.dataset.c] = pv.value; };
   const qq = $('q'); if (qq) qq.onchange = () => { S.q = qq.value.trim(); render(); };
   const mf = $('mf'); if (mf) mf.onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(mf)), amt = c2(Number(d.amount));
@@ -433,6 +499,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'mdel') { try { await api('delete', {ids: [S.modal]}); S.rows = S.rows.filter((x) => x.id !== S.modal); localStorage.setItem('rows', JSON.stringify(S.rows)); S.modal = null; } catch (er) { S.err = 'המחיקה נכשלה.'; } }
   else if (a === 'qsave') { const q = S.qs[0]; if (q) { if (!q.cat) { S.msg = 'צריך לבחור סוג הוצאה.'; } else if (q.kind === 'usd' && !(Number(q.rate) > 0)) { S.msg = 'צריך להזין שער דולר.'; } else { const n = q.net === '' || q.net === undefined ? null : c2(Number(q.net)); if (n !== null && !(n >= 0)) S.msg = 'סכום נטו לא תקין.'; else { await answer(q, q.cat, n); return; } } } }
   else if (a === 'qzero') { const q = S.qs[0]; if (q && !q.cat) S.msg = 'בחרו סוג הוצאה (גם להוצאה שלא נספרת).'; else if (q) { await answer(q, q.cat, 0); return; } }
+  else if (a === 'pqyes') { const q = planQuestions().find((x) => x.c === v), n = Number($('pq-v').value); if (q && n >= 0) { applyEstimate(v, n); S.plan.asked[v] = q.m1; savePlan(); } }
+  else if (a === 'pqno') { const q = planQuestions().find((x) => x.c === v); if (q) { S.plan.asked[v] = q.m1; savePlan(); } }
   else if (a === 'qskip') { S.qs.shift(); S.msg = ''; }
   else if (a === 'export') exportXlsx();
   else if (a === 'sharelink') { try { await navigator.clipboard.writeText(location.origin + location.pathname + '#u=' + encodeURIComponent(S.cfg.url) + '&t=' + encodeURIComponent(S.cfg.viewToken || '')); S.msg = '✓ הקישור הועתק'; } catch (er) { S.msg = 'לא הצלחתי להעתיק'; } }
