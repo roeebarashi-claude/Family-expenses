@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.1';
+const VERSION = 'v2.2';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -394,7 +394,7 @@ function cardsHtml() {
     const key = 'c:' + x.a + '|' + x.c, mine = txOf(x), op = filt || S.open.has(key);
     const f = !filt && pl ? pl.items.filter((t) => t.a === x.a && cg(t.d) === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
     if (filt) { x.v = mine.reduce((t, r) => t + eff(r), 0); x.n = mine.length; }
-    cardHtml += '<button class="catrow" data-act="grp" data-v="' + esc(key) + '"><div class="catline"><span class="car">' + (op ? '▾' : '◂') + '</span><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc && !filt ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div>' + (filt ? '' : '<div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div>') + '</button>' + (op ? mine.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') : '');
+    cardHtml += '<button class="catrow" data-act="grp" data-v="' + esc(key) + '"><div class="catline"><span class="car">' + (op ? '▾' : '◂') + '</span>' + (filt ? '' : '<span class="dot" style="background:' + acol(x.a) + '"></span>') + '<span class="cn"' + (filt ? ' style="font-weight:700"' : '') + '>' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc && !filt ? pctOf(x.v, f, 0) : '') + '</span></div>' + (filt ? '' : '<div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div>') + '</button>' + (op ? mine.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') : '');
   });
   return cardHtml || '<p class="note">אין עסקאות בחודש הזה.</p>';
 }
