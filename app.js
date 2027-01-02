@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.3';
+const VERSION = 'v2.4';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -521,7 +521,7 @@ function render() {
   if (!S.month) S.month = curYM();
   const v = {sum: sumView, tx: txView, add: addView, cmp: cmpView, set: setView}[S.tab]();
   app.innerHTML = '<h1>הוצאות המשפחה</h1>' + (S.err ? '<p class="note badmsg">' + esc(S.err) + '</p>' : '') + (S.loaded ? v : '<p class="note">טוען…</p>');
-  nav.innerHTML = [['sum', '📊', 'סיכום'], ['tx', '🧾', 'עסקאות'], ['add', '➕', 'הזנה' + (S.qs.length ? ' (' + S.qs.length + ')' : '')], ['cmp', '📈', 'השוואה'], ['set', '⚙️', 'הגדרות']].map((t) => '<button data-act="tab" data-v="' + t[0] + '" aria-pressed="' + (S.tab === t[0]) + '"><span>' + t[1] + '</span>' + t[2] + '</button>').join('');
+  nav.innerHTML = [['sum', '📊', 'סיכום'], ['tx', '🧾', 'עסקאות'], ['cmp', '📈', 'השוואה'], ['add', '➕', 'הזנה' + (S.qs.length ? ' (' + S.qs.length + ')' : '')], ['set', '⚙️', 'הגדרות']].map((t) => '<button data-act="tab" data-v="' + t[0] + '" aria-pressed="' + (S.tab === t[0]) + '"><span>' + t[1] + '</span>' + t[2] + '</button>').join('');
   window.scrollTo(0, S.restoreY != null ? S.restoreY : sy);
   const on = document.querySelector('#monthbar .chip[aria-pressed=true]'); if (on && on.scrollIntoView) on.scrollIntoView({inline: 'center', block: 'nearest'});
   window.scrollTo(0, S.restoreY != null ? S.restoreY : sy); S.restoreY = null;
