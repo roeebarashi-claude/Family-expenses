@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.4';
+const VERSION = 'v2.5';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -308,7 +308,7 @@ function planQuestions() {
   return out;
 }
 function applyEstimate(c, total) {
-  const scale = (items) => { const mine = items.filter((i) => i.c === c), sum = mine.reduce((t, i) => t + i.x, 0); if (mine.length && sum > 0) mine.forEach((i) => { i.x = Math.round(i.x * total / sum); }); return mine.length > 0 && sum > 0; };
+  const scale = (items) => { const mine = items.filter((i) => i.c === c), sum = mine.reduce((t, i) => t + i.x, 0); if (mine.length && sum > 0) { mine.forEach((i) => { i.x = Math.round(i.x * total / sum); }); const d = Math.round(total) - mine.reduce((t, i) => t + i.x, 0); if (d) mine.sort((a, b) => b.x - a.x)[0].x += d; } return mine.length > 0 && sum > 0; };
   if (!scale(S.plan.base)) {
     const rs = S.rows.filter((r) => r.category === c).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 10);
     S.plan.base = S.plan.base.filter((i) => i.c !== c);
@@ -501,10 +501,10 @@ function planSettings() {
 }
 function setView() {
   const edit = canEdit();
-  return planSettings() + '<section class="card"><h2>גופן</h2><label>סוג גופן<div class="seg wrap">' + Object.entries(FONTS).map(([k, v]) => '<button data-act="ff" data-v="' + k + '" aria-pressed="' + (S.pref.ff === k) + '" style="font-family:\'' + v[1] + '\'">' + v[0] + '</button>').join('') + '</div></label><label>גודל טקסט<div class="seg">' + SIZES.map((z) => '<button data-act="fs" data-v="' + z[0] + '" aria-pressed="' + (S.pref.fs === z[0]) + '">' + z[1] + '</button>').join('') + '</div></label><p class="note">ההעדפות נשמרות במכשיר הזה.</p></section>' +
-    '<section class="card"><h2>דוח</h2><button class="primary" data-act="export">ייצוא לאקסל</button></section>' +
+  return planSettings() + '<section class="card"><h2>דוח</h2><button class="primary" data-act="export">ייצוא לאקסל</button></section>' +
     (edit && !S.cfg.local ? '<section class="card"><h2>שיתוף לצפייה</h2><p class="note">קישור שפותח את האפליקציה בקריאה בלבד, בלי חשבון Claude.</p><button class="ghost" data-act="sharelink">העתקת קישור צפייה</button>' + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>' +
       '<section class="card"><h2>ייבוא נתונים קיימים</h2><p class="note">קובץ seed.json. מייבאים פעם אחת בלבד.</p><label class="ghost upbtn">בחירת קובץ ייבוא<input id="seed" type="file" accept=".json,application/json,text/plain,*/*" hidden></label>' + (S.msg ? '<p class="note ' + (S.msg[0] === '✓' ? 'okmsg' : 'badmsg') + '">' + esc(S.msg) + '</p>' : '') + '</section>' : '') +
+    (S.open.has('__font') ? '<section class="card"><button class="ghost" data-act="grp" data-v="__font" style="justify-content:space-between"><b>גופן</b><span>▾</span></button><label>סוג גופן<div class="seg wrap">' + Object.entries(FONTS).map(([k, v]) => '<button data-act="ff" data-v="' + k + '" aria-pressed="' + (S.pref.ff === k) + '" style="font-family:\'' + v[1] + '\'">' + v[0] + '</button>').join('') + '</div></label><label>גודל טקסט<div class="seg">' + SIZES.map((z) => '<button data-act="fs" data-v="' + z[0] + '" aria-pressed="' + (S.pref.fs === z[0]) + '">' + z[1] + '</button>').join('') + '</div></label><p class="note">ההעדפות נשמרות במכשיר הזה.</p></section>' : '<section class="card"><button class="ghost" data-act="grp" data-v="__font" style="justify-content:space-between"><b>גופן</b><span>◂</span></button></section>') +
     '<section class="card"><h2>חיבור</h2><p class="note">גרסת האפליקציה: ' + VERSION + '</p><p class="note">' + (S.err ? esc(S.err) : (edit ? 'מחובר במצב עריכה.' : 'מחובר במצב צפייה.')) + '</p><button class="ghost" data-act="logout">התנתקות / הגדרה מחדש</button></section>';
 }
 function setupView() {
