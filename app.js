@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.5';
+const VERSION = 'v2.6';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -21,7 +21,7 @@ const cardLabel = (c) => (/^\d+$/.test(String(c)) ? 'כרטיס ' + c : String(c
 const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
 // ---------- state ----------
-const S = {cfg: null, rows: [], loaded: false, err: '', month: '', acct: '', cat: '', tab: 'sum', open: new Set(), q: '', cmpN: 3, pref: {ff: 'heebo', fs: 16}, plan: null, pqv: {}, qs: [], log: [], busy: false, edit: false, modal: null, msg: ''};
+const S = {cfg: null, rows: [], loaded: false, err: '', month: '', acct: '', cat: '', tab: 'sum', open: new Set(), q: '', pref: {ff: 'heebo', fs: 16}, plan: null, pqv: {}, qs: [], log: [], busy: false, edit: false, modal: null, msg: ''};
 try { S.cfg = JSON.parse(localStorage.getItem('cfg') || 'null'); S.rows = JSON.parse(localStorage.getItem('rows') || '[]'); S.loaded = S.rows.length > 0; } catch (e) {}
 try { const pc = JSON.parse(localStorage.getItem('plan') || 'null'); if (pc && pc.base) S.plan = pc; } catch (e) {}
 try { Object.assign(S.pref, JSON.parse(localStorage.getItem('pref') || '{}')); } catch (e) {}
@@ -556,7 +556,6 @@ document.addEventListener('click', async (e) => {
   else if (a === 'cat') { S.backY = window.scrollY; S.cat = v; S.tab = 'tx'; window.scrollTo(0, 0); }
   else if (a === 'clearcat') S.cat = '';
   else if (a === 'backsum') { S.cat = ''; S.tab = 'sum'; S.restoreY = S.backY || 0; }
-  else if (a === 'cmpn') S.cmpN = Number(v);
   else if (a === 'ff') { S.pref.ff = v; localStorage.setItem('pref', JSON.stringify(S.pref)); applyPref(); }
   else if (a === 'fs') { S.pref.fs = Number(v); localStorage.setItem('pref', JSON.stringify(S.pref)); applyPref(); }
   else if (a === 'edit') S.modal = v;
