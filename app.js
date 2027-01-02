@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v1.9';
+const VERSION = 'v2.0';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -350,18 +350,6 @@ function sumView() {
     catHtml += '<button class="grp" data-act="grp" data-v="g:' + esc(g) + '"><span class="car">' + (op ? '▾' : '◂') + '</span><span class="gn">' + esc(g) + '</span><span class="num">' + money(gv) + '</span>' + fcSpan(gf) + '<span class="pct num' + over(gv, gf) + '">' + pctOf(gv, gf, tot ? gv / tot * 100 : 0) + '</span></button>';
     if (op) items.sort((a, b) => b.v - a.v).forEach((i) => { catHtml += '<button class="catrow" data-act="cat" data-v="' + esc(i.c) + '"><div class="catline"><span class="dot" style="background:' + colorOf(i.c) + '"></span><span class="cn">' + esc(i.c) + '</span><span class="num">' + money(i.v) + '</span>' + fcSpan(i.f) + '<span class="pct num' + over(i.v, i.f) + '">' + pctOf(i.v, i.f, tot ? i.v / tot * 100 : 0) + '</span></div><div class="track"><b style="width:' + barW(i.v, i.f, i.v > 0 ? Math.max(2, i.v / max * 100) : 0) + '%;background:' + (over(i.v, i.f) ? 'var(--bad)' : colorOf(i.c)) + '"></b></div></button>'; });
   });
-  const cg = (c) => (/^\d+$/.test(String(c)) ? String(c) : 'העברה בנקאית');
-  const cm = new Map(); all.forEach((r) => { const k = r.account + '|' + cg(r.card); const o = cm.get(k) || {a: r.account, c: cg(r.card), v: 0, n: 0}; o.v += eff(r); o.n += 1; cm.set(k, o); });
-  (pl ? pl.items : []).forEach((i) => { const k = i.a + '|' + cg(i.d); if (!cm.has(k)) cm.set(k, {a: i.a, c: cg(i.d), v: 0, n: 0}); });
-  const isNum = (c) => /^\d+$/.test(String(c));
-  const cl = [...cm.values()].sort((x, z) => (x.a < z.a ? -1 : x.a > z.a ? 1 : (isNum(x.c) !== isNum(z.c) ? (isNum(x.c) ? -1 : 1) : (x.c < z.c ? -1 : 1))));
-  const cmax = Math.max(1, ...cl.map((x) => x.v));
-  let cardHtml = '';
-  cl.forEach((x, i) => {
-    if (i === 0 || cl[i - 1].a !== x.a) { const av = cl.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
-    const f = pl ? pl.items.filter((t) => t.a === x.a && cg(t.d) === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
-    cardHtml += '<div class="catrow"><div class="catline"><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div><div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div></div>';
-  });
   const kn = {m: 'חיובים חודשיים קבועים', b: 'חיובים דו-חודשיים', y: 'חיובים שנתיים', v: 'הוצאות משתנות (לפי קצב ממוצע)'};
   const fcList = fc && S.open.has('__fc') ? ['m', 'b', 'y', 'v'].map((k) => { const rs = pl.items.filter((r) => r.k === k).sort((a, b) => b.x - a.x); return rs.length ? '<div class="note" style="margin-top:10px"><b>' + kn[k] + '</b></div>' + rs.map((r) => '<div class="mrow"><div class="t">' + esc(r.l) + '<small>' + esc(r.c) + ' · ' + (k === 'v' ? '' : 'חשבון ') + esc(r.a) + '</small></div><div class="num">' + money(r.x) + '</div></div>').join('') : ''; }).join('') : '';
   const split = totAll ? '<div class="split">' + ac.map((x) => '<i style="width:' + x.v / totAll * 100 + '%;background:' + acol(x.a) + '"></i>').join('') + '</div>' : '';
@@ -370,8 +358,7 @@ function sumView() {
     '<section class="hero"><div class="lbl">סה"כ הוצאות ב' + mlabel(S.month) + (fc ? ' · בסוגריים: הצפי החודשי הקבוע' : '') + '</div><div class="bigrow"><div class="big num">' + money(totAll) + '</div>' + (fc ? '<div class="bigfc num">(' + money(planAll) + ')</div>' : '') + '</div>' + split +
     '<div class="accts">' + ac.map((x) => '<div class="acct" style="border-color:' + acol(x.a) + '"><div class="lbl">חשבון ' + x.a + '</div><b class="num">' + money(x.v) + '</b>' + fcSpan(x.f) + '</div>').join('') + '</div>' +
     '<p class="lbl">' + all.length + ' עסקאות' + (dl !== null ? ' · ' + dl + ' ימים נותרו בחודש' : '') + (fc ? ' · ' + (planAll > 0 ? Math.round(totAll / planAll * 100) + '% מהצפי' : '') : '') + '</p>' + (fc ? '<button class="ghost small" data-act="grp" data-v="__fc">' + (S.open.has('__fc') ? 'הסתרת פירוט הצפי' : 'מה כלול בצפי?') + '</button>' + fcList : '') + '</section>' +
-    '<section class="card"><h2>לאן הכסף הולך</h2><p class="note">לחיצה על סוג מציגה את העסקאות שלו' + (fc ? ' · בסוגריים: הצפי · האחוז והפס: ההוצאה בפועל מתוך הצפי (באדום: חריגה)' : '') + '</p>' + acctSeg() + (catHtml || '<p class="note">אין עסקאות בחודש הזה.</p>') + '</section>' +
-    '<section class="card"><h2>לפי כרטיס אשראי</h2>' + (fc ? '<p class="note">האחוז והפס: ההוצאה בפועל מתוך הצפי</p>' : '') + (cardHtml || '<p class="note">אין עסקאות בחודש הזה.</p>') + '</section>';
+    '<section class="card"><h2>לאן הכסף הולך</h2><p class="note">לחיצה על סוג מציגה את העסקאות שלו' + (fc ? ' · בסוגריים: הצפי · האחוז והפס: ההוצאה בפועל מתוך הצפי (באדום: חריגה)' : '') + '</p>' + acctSeg() + (catHtml || '<p class="note">אין עסקאות בחודש הזה.</p>') + '</section>' ;
 }
 function pqHtml() {
   const qs = planQuestions();
@@ -380,16 +367,40 @@ function pqHtml() {
   return '<section class="card q"><div class="note">שאלה על הצפי (' + qs.length + ')</div><div class="qm">' + esc(q.c) + '</div><div class="note">ב' + mlabel(q.m2) + ' הוצאת ' + money(q.a2) + ' וב' + mlabel(q.m1) + ' ' + money(q.a1) + ', לעומת צפי של ' + money(q.q) + ' לחודש. נראה ששינוי בדפוס ההוצאה.</div>' +
     '<label>צפי חודשי חדש (₪)<input id="pq-v" type="number" inputmode="numeric" value="' + v + '" data-c="' + esc(q.c) + '"></label><button class="primary" data-act="pqyes" data-v="' + esc(q.c) + '">עדכון הצפי</button><button class="ghost" data-act="pqno" data-v="' + esc(q.c) + '">להשאיר את הצפי הקיים</button></section>';
 }
+const cg = (c) => (/^\d+$/.test(String(c)) ? String(c) : 'העברה בנקאית');
+function cardsHtml() {
+  const all = S.rows.filter((r) => r.month === S.month), pl = getPlan(S.month), fc = !!pl;
+  const over = (v, f) => (fc && f > 0 && v > f * 1.0001 ? ' over' : '');
+  const pctOf = (v, f, share) => (fc ? (f > 0 ? Math.round(v / f * 100) + '%' : '—') : Math.round(share) + '%');
+  const barW = (v, f, share) => (fc ? (f > 0 ? Math.min(100, v / f * 100) : (v > 0 ? 100 : 0)) : share);
+  const filt = !!(S.q || S.cat);
+  const txOf = (x) => {
+    let rs = all.filter((r) => r.account === x.a && cg(r.card) === String(x.c));
+    if (S.cat) rs = rs.filter((r) => r.category === S.cat);
+    if (S.q) rs = rs.filter((r) => (r.merchant + ' ' + r.category + ' ' + r.card).toLowerCase().includes(S.q.toLowerCase()));
+    return rs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount));
+  };
+  const cm = new Map(); all.forEach((r) => { const k = r.account + '|' + cg(r.card); const o = cm.get(k) || {a: r.account, c: cg(r.card), v: 0, n: 0}; o.v += eff(r); o.n += 1; cm.set(k, o); });
+  (pl ? pl.items : []).forEach((i) => { const k = i.a + '|' + cg(i.d); if (!cm.has(k)) cm.set(k, {a: i.a, c: cg(i.d), v: 0, n: 0}); });
+  const isNum = (c) => /^\d+$/.test(String(c));
+  const clAll = [...cm.values()];
+  const cl = clAll.filter((x) => !filt || txOf(x).length).sort((x, z) => (x.a < z.a ? -1 : x.a > z.a ? 1 : (isNum(x.c) !== isNum(z.c) ? (isNum(x.c) ? -1 : 1) : (x.c < z.c ? -1 : 1))));
+  const cmax = Math.max(1, ...cl.map((x) => x.v));
+  let cardHtml = '';
+  cl.forEach((x, i) => {
+    if (i === 0 || cl[i - 1].a !== x.a) { const av = clAll.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
+    const f = pl ? pl.items.filter((t) => t.a === x.a && cg(t.d) === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
+    const key = 'c:' + x.a + '|' + x.c, mine = txOf(x), op = filt || S.open.has(key);
+    cardHtml += '<button class="catrow" data-act="grp" data-v="' + esc(key) + '"><div class="catline"><span class="car">' + (op ? '▾' : '◂') + '</span><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div><div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div></button>' + (op ? mine.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') : '');
+  });
+  return cardHtml || '<p class="note">אין עסקאות בחודש הזה.</p>';
+}
 function txView() {
-  let rows = S.rows.filter((r) => r.month === S.month && (!S.acct || r.account === S.acct));
-  if (S.cat) rows = rows.filter((r) => r.category === S.cat);
-  if (S.q) rows = rows.filter((r) => (r.merchant + ' ' + r.category + ' ' + r.card).toLowerCase().includes(S.q.toLowerCase()));
-  rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
-  return monthBar() + '<section class="card"><h2>פירוט עסקאות</h2>' + acctSeg() +
+  const all = S.rows.filter((r) => r.month === S.month), pl = getPlan(S.month);
+  return monthBar() + '<section class="card"><h2>עסקאות לפי כרטיס</h2>' +
     '<input id="q" type="search" placeholder="חיפוש בית עסק…" value="' + esc(S.q) + '">' +
     (S.cat ? '<button class="ghost" data-act="backsum">→ חזרה להוצאות</button><button class="pill" data-act="clearcat">' + esc(S.cat) + ' ✕</button>' : '') +
-    '<p class="note">' + rows.length + ' עסקאות · סה"כ ' + money2(rows.reduce((s, r) => s + eff(r), 0)) + '</p>' +
-    rows.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + ' · ' + esc(cardLabel(r.card)) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') + '</section>';
+    '<p class="note">לחיצה על כרטיס פותחת את העסקאות שלו, מהישנה לחדשה' + (pl ? ' · בסוגריים: הצפי · האחוז והפס: ההוצאה בפועל מתוך הצפי' : '') + '</p>' + cardsHtml() + '</section>';
 }
 function qHtml() {
   const q = S.qs[0]; if (!q) return '';
