@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.7';
+const VERSION = 'v2.8';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -284,10 +284,14 @@ function setCycle(c, k, mo) {
 function getPlan(month) {
   ensurePlan();
   if (!S.plan || month < S.plan.from) return null;
+  const fresh = () => S.plan.base.filter((b) => planApplies(b, month)).map((b) => Object.assign({}, b));
   let items = S.plan.snaps[month];
-  if (!items) {
-    items = S.plan.base.filter((b) => planApplies(b, month)).map((b) => Object.assign({}, b));
-    if (month <= curYM() && canEdit()) { S.plan.snaps[month] = items; savePlan(); }
+  if (month >= curYM()) { // the current and future months always follow the latest settings
+    items = fresh();
+    if (month === curYM() && canEdit() && JSON.stringify(items) !== JSON.stringify(S.plan.snaps[month])) { S.plan.snaps[month] = items; savePlan(); }
+  } else if (!items) {
+    items = fresh();
+    if (canEdit()) { S.plan.snaps[month] = items; savePlan(); }
   }
   return {items, total: items.reduce((t, i) => t + i.x, 0)};
 }
