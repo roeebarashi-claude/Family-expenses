@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.2';
+const VERSION = 'v2.3';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -380,7 +380,7 @@ function cardsHtml() {
     let rs = all.filter((r) => r.account === x.a && cg(r.card) === String(x.c));
     if (S.cat) rs = rs.filter((r) => r.category === S.cat);
     if (S.q) rs = rs.filter((r) => (r.merchant + ' ' + r.category + ' ' + r.card).toLowerCase().includes(S.q.toLowerCase()));
-    return rs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount));
+    return rs.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount));
   };
   const cm = new Map(); all.forEach((r) => { const k = r.account + '|' + cg(r.card); const o = cm.get(k) || {a: r.account, c: cg(r.card), v: 0, n: 0}; o.v += eff(r); o.n += 1; cm.set(k, o); });
   (pl ? pl.items : []).forEach((i) => { const k = i.a + '|' + cg(i.d); if (!cm.has(k)) cm.set(k, {a: i.a, c: cg(i.d), v: 0, n: 0}); });
@@ -390,11 +390,11 @@ function cardsHtml() {
   const cmax = Math.max(1, ...cl.map((x) => x.v));
   let cardHtml = '';
   cl.forEach((x, i) => {
-    if (!filt && (i === 0 || cl[i - 1].a !== x.a)) { const av = clAll.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
+    if (!filt && (i === 0 || cl[i - 1].a !== x.a)) { const av = clAll.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static acc" style="margin-top:1.6rem;border-radius:.6rem;padding:.7rem .7rem;background:' + acol(x.a) + '22;border-inline-start:6px solid ' + acol(x.a) + '"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
     const key = 'c:' + x.a + '|' + x.c, mine = txOf(x), op = filt || S.open.has(key);
     const f = !filt && pl ? pl.items.filter((t) => t.a === x.a && cg(t.d) === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
     if (filt) { x.v = mine.reduce((t, r) => t + eff(r), 0); x.n = mine.length; }
-    cardHtml += '<button class="catrow" data-act="grp" data-v="' + esc(key) + '"><div class="catline"><span class="car">' + (op ? '▾' : '◂') + '</span>' + (filt ? '' : '<span class="dot" style="background:' + acol(x.a) + '"></span>') + '<span class="cn"' + (filt ? ' style="font-weight:700"' : '') + '>' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc && !filt ? pctOf(x.v, f, 0) : '') + '</span></div>' + (filt ? '' : '<div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div>') + '</button>' + (op ? mine.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') : '');
+    cardHtml += '<button class="catrow" data-act="grp" data-v="' + esc(key) + '"><div class="catline"><span class="car">' + (op ? '▾' : '◂') + '</span>' + (filt ? '' : '<span class="dot" style="background:' + acol(x.a) + '"></span>') + '<span class="cn"' + (filt ? ' style="font-weight:700"' : '') + '>' + esc(cardLabel(x.c)) + '</span><span class="num"' + (filt ? ' style="font-weight:700"' : '') + '>' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc && !filt ? pctOf(x.v, f, 0) : '') + '</span></div>' + (filt ? '' : '<div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div>') + '</button>' + (op ? mine.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') : '');
   });
   return cardHtml || '<p class="note">אין עסקאות בחודש הזה.</p>';
 }
@@ -403,7 +403,7 @@ function txView() {
   return monthBar() + '<section class="card"><h2>עסקאות לפי כרטיס</h2>' +
     '<input id="q" type="search" placeholder="חיפוש בית עסק…" value="' + esc(S.q) + '">' +
     (S.cat ? '<button class="ghost" data-act="backsum">→ חזרה להוצאות</button><button class="pill" data-act="clearcat">' + esc(S.cat) + ' ✕</button>' : '') +
-    '<p class="note">לחיצה על כרטיס פותחת את העסקאות שלו, מהישנה לחדשה' + (pl ? ' · בסוגריים: הצפי · האחוז והפס: ההוצאה בפועל מתוך הצפי' : '') + '</p>' + cardsHtml() + '</section>';
+    '<p class="note">לחיצה על כרטיס פותחת את העסקאות שלו, מהחדשה לישנה' + (pl ? ' · בסוגריים: הצפי · האחוז והפס: ההוצאה בפועל מתוך הצפי' : '') + '</p>' + cardsHtml() + '</section>';
 }
 function qHtml() {
   const q = S.qs[0]; if (!q) return '';
@@ -522,9 +522,9 @@ function render() {
   const v = {sum: sumView, tx: txView, add: addView, cmp: cmpView, set: setView}[S.tab]();
   app.innerHTML = '<h1>הוצאות המשפחה</h1>' + (S.err ? '<p class="note badmsg">' + esc(S.err) + '</p>' : '') + (S.loaded ? v : '<p class="note">טוען…</p>');
   nav.innerHTML = [['sum', '📊', 'סיכום'], ['tx', '🧾', 'עסקאות'], ['add', '➕', 'הזנה' + (S.qs.length ? ' (' + S.qs.length + ')' : '')], ['cmp', '📈', 'השוואה'], ['set', '⚙️', 'הגדרות']].map((t) => '<button data-act="tab" data-v="' + t[0] + '" aria-pressed="' + (S.tab === t[0]) + '"><span>' + t[1] + '</span>' + t[2] + '</button>').join('');
-  window.scrollTo(0, sy);
+  window.scrollTo(0, S.restoreY != null ? S.restoreY : sy);
   const on = document.querySelector('#monthbar .chip[aria-pressed=true]'); if (on && on.scrollIntoView) on.scrollIntoView({inline: 'center', block: 'nearest'});
-  window.scrollTo(0, sy);
+  window.scrollTo(0, S.restoreY != null ? S.restoreY : sy); S.restoreY = null;
   const m = $('modal');
   if (S.modal) {
     const r = S.rows.find((x) => x.id === S.modal), ed = canEdit();
@@ -553,9 +553,9 @@ document.addEventListener('click', async (e) => {
   else if (a === 'month' || a === 'month2') S.month = v;
   else if (a === 'acct') S.acct = v;
   else if (a === 'grp') { if (S.open.has(v)) S.open.delete(v); else S.open.add(v); }
-  else if (a === 'cat') { S.cat = v; S.tab = 'tx'; window.scrollTo(0, 0); }
+  else if (a === 'cat') { S.backY = window.scrollY; S.cat = v; S.tab = 'tx'; window.scrollTo(0, 0); }
   else if (a === 'clearcat') S.cat = '';
-  else if (a === 'backsum') { S.cat = ''; S.tab = 'sum'; window.scrollTo(0, 0); }
+  else if (a === 'backsum') { S.cat = ''; S.tab = 'sum'; S.restoreY = S.backY || 0; }
   else if (a === 'cmpn') S.cmpN = Number(v);
   else if (a === 'ff') { S.pref.ff = v; localStorage.setItem('pref', JSON.stringify(S.pref)); applyPref(); }
   else if (a === 'fs') { S.pref.fs = Number(v); localStorage.setItem('pref', JSON.stringify(S.pref)); applyPref(); }
