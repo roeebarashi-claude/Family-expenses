@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.8';
+const VERSION = 'v2.9';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -26,7 +26,7 @@ try { S.cfg = JSON.parse(localStorage.getItem('cfg') || 'null'); S.rows = JSON.p
 try { const pc = JSON.parse(localStorage.getItem('plan') || 'null'); if (pc && pc.base) S.plan = pc; } catch (e) {}
 try { Object.assign(S.pref, JSON.parse(localStorage.getItem('pref') || '{}')); } catch (e) {}
 const eff = (r) => (r.net === '' || r.net === null || r.net === undefined ? r.amount : r.net);
-const mergeItems = (arr) => { const m = new Map(); arr.forEach((i) => { const k = [i.k, i.c, i.l, i.a, i.d, i.n || '', i.mo || ''].join('|'); const o = m.get(k); if (o) o.x += i.x; else m.set(k, Object.assign({}, i)); }); return [...m.values()]; };
+const mergeItems = (arr, loose) => { const m = new Map(); arr.forEach((i) => { const k = loose ? [i.k, i.c, i.a, String(i.l).replace(/[^\p{L}\p{N}]/gu, ''), i.n || '', i.mo || ''].join('|') : [i.k, i.c, i.l, i.a, i.d, i.n || '', i.mo || ''].join('|'); const o = m.get(k); if (o) o.x += i.x; else m.set(k, Object.assign({}, i)); }); return [...m.values()]; };
 const mapCat = (c) => ((CFG.merge || {})[c] || c);
 const fixCat = (r) => { const c0 = mapCat(String(r.category)); r = Object.assign({}, r, {category: c0}); for (const f of CFG.force || []) if (String(r.merchant).startsWith(f.m)) return f.to; for (const m of CFG.remap || []) if (String(r.category) === m.cat) return String(r.merchant).includes(m.contains) ? m.to : m.otherwise; return String(r.category); };
 const norm = (r) => ({id: String(r.id), card: String(r.card), account: String(r.account), date: String(r.date).slice(0, 10), month: String(r.month).slice(0, 7), merchant: String(r.merchant), category: fixCat(r), amount: Number(r.amount), net: r.net === '' || r.net === null || r.net === undefined ? '' : Number(r.net), bill: String(r.bill || ''), kind: String(r.kind || 'credit'), note: String(r.note || '')});
@@ -358,7 +358,7 @@ function sumView() {
     if (op) items.sort((a, b) => b.v - a.v).forEach((i) => { catHtml += '<button class="catrow" data-act="cat" data-v="' + esc(i.c) + '"><div class="catline"><span class="dot" style="background:' + colorOf(i.c) + '"></span><span class="cn">' + esc(i.c) + '</span><span class="num">' + money(i.v) + '</span>' + fcSpan(i.f) + '<span class="pct num' + over(i.v, i.f) + '">' + pctOf(i.v, i.f, tot ? i.v / tot * 100 : 0) + '</span></div><div class="track"><b style="width:' + barW(i.v, i.f, i.v > 0 ? Math.max(2, i.v / max * 100) : 0) + '%;background:' + (over(i.v, i.f) ? 'var(--bad)' : colorOf(i.c)) + '"></b></div></button>'; });
   });
   const kn = {m: 'חיובים חודשיים קבועים', b: 'חיובים דו-חודשיים', y: 'חיובים שנתיים', v: 'הוצאות משתנות (לפי קצב ממוצע)'};
-  const fcList = fc && S.open.has('__fc') ? ['m', 'b', 'y', 'v'].map((k) => { const rs = mergeItems(pl.items.filter((r) => r.k === k)).sort((a, b) => b.x - a.x); return rs.length ? '<div class="note" style="margin-top:10px"><b>' + kn[k] + '</b></div>' + rs.map((r) => '<div class="mrow"><div class="t">' + esc(r.l) + '<small>' + esc(r.c) + ' · ' + (k === 'v' ? '' : 'חשבון ') + esc(r.a) + '</small></div><div class="num">' + money(r.x) + '</div></div>').join('') : ''; }).join('') : '';
+  const fcList = fc && S.open.has('__fc') ? ['m', 'b', 'y', 'v'].map((k) => { const rs = mergeItems(pl.items.filter((r) => r.k === k), true).sort((a, b) => b.x - a.x); return rs.length ? '<div class="note" style="margin-top:10px"><b>' + kn[k] + '</b></div>' + rs.map((r) => '<div class="mrow"><div class="t">' + esc(r.l) + '<small>' + esc(r.c) + ' · ' + (k === 'v' ? '' : 'חשבון ') + esc(r.a) + '</small></div><div class="num">' + money(r.x) + '</div></div>').join('') : ''; }).join('') : '';
   const split = totAll ? '<div class="split">' + ac.map((x) => '<i style="width:' + x.v / totAll * 100 + '%;background:' + acol(x.a) + '"></i>').join('') + '</div>' : '';
   const dl = S.month === curYM() ? (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate(); })() : null;
   return monthBar() + pqHtml() +
