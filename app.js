@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v1.6';
+const VERSION = 'v1.7';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -256,12 +256,34 @@ function savePlan() {
     try { await api('upsert', {rows: [{id: 'plan', card: '', account: '', date: '2026-01-01', month: '2026-01', merchant: 'plan', category: 'plan', amount: 0, net: '', bill: '', kind: 'plan', note: JSON.stringify(S.plan)}]}); localStorage.setItem('plan', JSON.stringify(S.plan)); } catch (e) {}
   }, 400);
 }
+function planApplies(b, month) {
+  if (b.k === 'y') return Number(month.slice(5, 7)) === b.mo;
+  if (b.k === 'b') return (((miOf(month) - miOf(b.n || month)) % 2) + 2) % 2 === 0;
+  return true;
+}
+// change the billing cycle of a category: m monthly, b bimonthly, y yearly (mo = month 1-12)
+function setCycle(c, k, mo) {
+  const mine = S.plan.base.filter((i) => i.c === c);
+  if (!mine.length) return;
+  const rs = S.rows.filter((r) => r.category === c && r.kind !== 'config' && r.kind !== 'plan').sort((a, b) => (a.date < b.date ? 1 : -1));
+  const lastMonth = rs.length ? rs[0].month : curYM();
+  const lastTotal = rs.length ? Math.round(rs.filter((r) => r.month === lastMonth).reduce((t, r) => t + eff(r), 0)) : 0;
+  const first = mine[0], rest = mine.slice(1);
+  S.plan.base = S.plan.base.filter((i) => i === first || i.c !== c);
+  first.k = k; first.l = c;
+  if (k === 'b') { first.n = lastMonth; delete first.mo; }
+  else if (k === 'y') { first.mo = mo || Number(lastMonth.slice(5, 7)); delete first.n; }
+  else { delete first.n; delete first.mo; }
+  if (rest.length) first.x = mine.reduce((t, i) => t + i.x, 0);
+  if ((k === 'b' || k === 'y') && lastTotal > 0 && !mo) first.x = lastTotal;
+  Object.keys(S.plan.snaps).forEach((m) => { S.plan.snaps[m] = S.plan.snaps[m].filter((i) => i.c !== c).concat(S.plan.base.filter((i) => i.c === c && planApplies(i, m)).map((i) => Object.assign({}, i))); });
+}
 function getPlan(month) {
   ensurePlan();
   if (!S.plan || month < S.plan.from) return null;
   let items = S.plan.snaps[month];
   if (!items) {
-    items = S.plan.base.filter((b) => b.k !== 'b' || (((miOf(month) - miOf(b.n || month)) % 2) + 2) % 2 === 0);
+    items = S.plan.base.filter((b) => planApplies(b, month)).map((b) => Object.assign({}, b));
     if (month <= curYM() && canEdit()) { S.plan.snaps[month] = items; savePlan(); }
   }
   return {items, total: items.reduce((t, i) => t + i.x, 0)};
@@ -339,8 +361,8 @@ function sumView() {
     const f = pl ? pl.items.filter((t) => t.a === x.a && t.d === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
     cardHtml += '<div class="catrow"><div class="catline"><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div><div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div></div>';
   });
-  const kn = {m: 'חיובים חודשיים קבועים', b: 'חיובים דו-חודשיים', v: 'הוצאות משתנות (לפי קצב ממוצע)'};
-  const fcList = fc && S.open.has('__fc') ? ['m', 'b', 'v'].map((k) => { const rs = pl.items.filter((r) => r.k === k).sort((a, b) => b.x - a.x); return rs.length ? '<div class="note" style="margin-top:10px"><b>' + kn[k] + '</b></div>' + rs.map((r) => '<div class="mrow"><div class="t">' + esc(r.l) + '<small>' + esc(r.c) + ' · ' + (k === 'v' ? '' : 'חשבון ') + esc(r.a) + '</small></div><div class="num">' + money(r.x) + '</div></div>').join('') : ''; }).join('') : '';
+  const kn = {m: 'חיובים חודשיים קבועים', b: 'חיובים דו-חודשיים', y: 'חיובים שנתיים', v: 'הוצאות משתנות (לפי קצב ממוצע)'};
+  const fcList = fc && S.open.has('__fc') ? ['m', 'b', 'y', 'v'].map((k) => { const rs = pl.items.filter((r) => r.k === k).sort((a, b) => b.x - a.x); return rs.length ? '<div class="note" style="margin-top:10px"><b>' + kn[k] + '</b></div>' + rs.map((r) => '<div class="mrow"><div class="t">' + esc(r.l) + '<small>' + esc(r.c) + ' · ' + (k === 'v' ? '' : 'חשבון ') + esc(r.a) + '</small></div><div class="num">' + money(r.x) + '</div></div>').join('') : ''; }).join('') : '';
   const split = totAll ? '<div class="split">' + ac.map((x) => '<i style="width:' + x.v / totAll * 100 + '%;background:' + acol(x.a) + '"></i>').join('') + '</div>' : '';
   const dl = S.month === curYM() ? (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate(); })() : null;
   return monthBar() + pqHtml() +
@@ -451,11 +473,15 @@ function planSettings() {
   if (!canEdit()) return '';
   if (!S.plan) return '<section class="card"><h2>צפי חודשי</h2><p class="note">הצפי ייווצר אוטומטית אחרי טעינת הנתונים.</p></section>';
   if (!S.open.has('__ps')) return '<section class="card"><button class="ghost" data-act="grp" data-v="__ps" style="justify-content:space-between"><b>צפי חודשי · עדכון</b><span>◂</span></button></section>';
-  const sums = new Map(); S.plan.base.forEach((i) => sums.set(i.c, (sums.get(i.c) || 0) + i.x));
-  const rows = [...sums].sort((a, b) => b[1] - a[1]).map(([c, v]) => '<label style="flex-direction:row;align-items:center;gap:.6rem"><span style="flex:1;color:var(--fg);font-size:.9rem">' + esc(c) + '</span><input class="pe" data-c="' + esc(c) + '" data-o="' + v + '" type="number" inputmode="numeric" value="' + v + '" style="width:6.5rem"></label>').join('');
-  return '<section class="card"><button class="ghost" data-act="grp" data-v="__ps" style="justify-content:space-between"><b>צפי חודשי · עדכון</b><span>▾</span></button><p class="note">הצפי החודשי לכל סוג הוצאה. שינוי חל מהחודש הנוכחי, וחודשים שעברו נשארים כמו שהיו.</p>' + rows +
+  const sums = new Map(), kk = new Map(); S.plan.base.forEach((i) => { sums.set(i.c, (sums.get(i.c) || 0) + i.x); if (!kk.has(i.c)) kk.set(i.c, i); });
+  const CY = [['m', 'חודשי'], ['b', 'דו-חודשי'], ['y', 'שנתי']];
+  const rows = [...sums].sort((a, b) => b[1] - a[1]).map(([c, v]) => { const it = kk.get(c), cy = it.k === 'b' || it.k === 'y' ? it.k : 'm';
+    return '<div style="border-top:1px solid var(--grid);padding:.5rem 0"><label style="flex-direction:row;align-items:center;gap:.6rem"><span style="flex:1;color:var(--fg);font-size:.9rem">' + esc(c) + '</span><input class="pe" data-c="' + esc(c) + '" data-o="' + v + '" type="number" inputmode="numeric" value="' + v + '" style="width:6.5rem"></label>' +
+      '<div style="display:flex;gap:.5rem;margin-top:.35rem;align-items:center"><span class="note" style="flex:1;margin:0">מחזור חיוב</span><select class="pc" data-c="' + esc(c) + '" data-o="' + cy + '">' + CY.map((o) => '<option value="' + o[0] + '"' + (o[0] === cy ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
+      (cy === 'y' ? '<select class="pm" data-c="' + esc(c) + '" data-o="' + it.mo + '">' + MONTHS.map((n, k) => '<option value="' + (k + 1) + '"' + (k + 1 === it.mo ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' : '') + '</div></div>'; }).join('');
+  return '<section class="card"><button class="ghost" data-act="grp" data-v="__ps" style="justify-content:space-between"><b>צפי חודשי · עדכון</b><span>▾</span></button><p class="note">הצפי לכל סוג הוצאה, לפי סכום לחיוב ומחזור חיוב (חודשי, דו-חודשי או שנתי). שינוי סכום חל מהחודש הנוכחי. שינוי מחזור חל גם על חודשים שעברו.</p>' + rows +
     '<button class="primary" data-act="plansave">שמירת השינויים</button>' +
-    '<h2 style="margin-top:.6rem">הוספת צפי לסוג הוצאה</h2><label>סוג הוצאה<select id="pa-c">' + catOptions('') + '</select></label><label>צפי חודשי (₪)<input id="pa-v" type="number" inputmode="numeric"></label><button class="ghost" data-act="planadd">הוספה</button>' +
+    '<h2 style="margin-top:.6rem">הוספת צפי לסוג הוצאה</h2><label>סוג הוצאה<select id="pa-c">' + catOptions('') + '</select></label><label>סכום לחיוב (₪)<input id="pa-v" type="number" inputmode="numeric"></label><label>מחזור חיוב<select id="pa-k"><option value="m">חודשי</option><option value="b">דו-חודשי</option><option value="y">שנתי</option></select></label><button class="ghost" data-act="planadd">הוספה</button>' +
     '<button class="ghost" data-act="planrebuild">' + (S.rb ? 'לחץ שוב לאישור: בניית צפי חדש מהנתונים' : 'בניית הצפי מחדש מהנתונים') + '</button>' + (S.rb ? '<p class="note badmsg">זה מוחק את הצפי הנוכחי ואת הצפי ששמור לחודשים שעברו, ובונה אותם מחדש.</p>' : '') + (S.msg ? '<p class="note okmsg">' + esc(S.msg) + '</p>' : '') + '</section>';
 }
 function setView() {
@@ -525,8 +551,8 @@ document.addEventListener('click', async (e) => {
   else if (a === 'qzero') { const q = S.qs[0]; if (q && !q.cat) S.msg = 'בחרו סוג הוצאה (גם להוצאה שלא נספרת).'; else if (q) { await answer(q, q.cat, 0); return; } }
   else if (a === 'pqyes') { const q = planQuestions().find((x) => x.c === v), n = Number($('pq-v').value); if (q && n >= 0) { applyEstimate(v, n); S.plan.asked[v] = q.m1; savePlan(); } }
   else if (a === 'pqno') { const q = planQuestions().find((x) => x.c === v); if (q) { S.plan.asked[v] = q.m1; savePlan(); } }
-  else if (a === 'plansave') { let n = 0; document.querySelectorAll('.pe').forEach((el) => { const x = Number(el.value); if (el.value !== '' && x >= 0 && x !== Number(el.dataset.o)) { applyEstimate(el.dataset.c, x); n++; } }); if (n) savePlan(); S.msg = n ? '✓ עודכנו ' + n + ' סוגי הוצאה' : 'לא היו שינויים'; }
-  else if (a === 'planadd') { const c = $('pa-c').value, x = Number($('pa-v').value); if (c && x >= 0 && $('pa-v').value !== '') { applyEstimate(c, x); savePlan(); S.msg = '✓ נוסף צפי ל' + c; } else S.msg = 'צריך לבחור סוג הוצאה ולהזין סכום'; }
+  else if (a === 'plansave') { let n = 0; document.querySelectorAll('.pc').forEach((el) => { const pm = document.querySelector('.pm[data-c="' + CSS.escape(el.dataset.c) + '"]'); const mo = pm ? Number(pm.value) : 0; if (el.value !== el.dataset.o || (pm && String(mo) !== pm.dataset.o)) { setCycle(el.dataset.c, el.value, el.value === 'y' && pm ? mo : 0); n++; } }); document.querySelectorAll('.pe').forEach((el) => { const x = Number(el.value); if (el.value !== '' && x >= 0 && x !== Number(el.dataset.o)) { applyEstimate(el.dataset.c, x); n++; } }); if (n) savePlan(); S.msg = n ? '✓ עודכנו ' + n + ' סוגי הוצאה' : 'לא היו שינויים'; }
+  else if (a === 'planadd') { const c = $('pa-c').value, x = Number($('pa-v').value); if (c && x >= 0 && $('pa-v').value !== '') { const k = $('pa-k').value; applyEstimate(c, x); if (k !== 'm') { setCycle(c, k, 0); applyEstimate(c, x); } savePlan(); S.msg = '✓ נוסף צפי ל' + c; } else S.msg = 'צריך לבחור סוג הוצאה ולהזין סכום'; }
   else if (a === 'planrebuild') { if (!S.rb) S.rb = true; else { S.rb = false; S.plan = null; ensurePlan(); S.msg = '✓ הצפי נבנה מחדש'; } }
   else if (a === 'qskip') { S.qs.shift(); S.msg = ''; }
   else if (a === 'export') exportXlsx();
