@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.0';
+const VERSION = 'v2.1';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -248,6 +248,8 @@ function ensurePlan() {
 }
 const nextM = (k) => { const n = miOf(k); return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
 let planTimer = null;
+let toastT;
+function toast(t) { let e = document.getElementById('toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; document.body.appendChild(e); } e.textContent = t; e.className = 'show'; clearTimeout(toastT); toastT = setTimeout(() => { e.className = ''; }, 2500); }
 function savePlan() {
   clearTimeout(planTimer);
   planTimer = setTimeout(async () => {
@@ -388,10 +390,11 @@ function cardsHtml() {
   const cmax = Math.max(1, ...cl.map((x) => x.v));
   let cardHtml = '';
   cl.forEach((x, i) => {
-    if (i === 0 || cl[i - 1].a !== x.a) { const av = clAll.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
-    const f = pl ? pl.items.filter((t) => t.a === x.a && cg(t.d) === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
+    if (!filt && (i === 0 || cl[i - 1].a !== x.a)) { const av = clAll.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
     const key = 'c:' + x.a + '|' + x.c, mine = txOf(x), op = filt || S.open.has(key);
-    cardHtml += '<button class="catrow" data-act="grp" data-v="' + esc(key) + '"><div class="catline"><span class="car">' + (op ? '▾' : '◂') + '</span><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div><div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div></button>' + (op ? mine.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') : '');
+    const f = !filt && pl ? pl.items.filter((t) => t.a === x.a && cg(t.d) === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
+    if (filt) { x.v = mine.reduce((t, r) => t + eff(r), 0); x.n = mine.length; }
+    cardHtml += '<button class="catrow" data-act="grp" data-v="' + esc(key) + '"><div class="catline"><span class="car">' + (op ? '▾' : '◂') + '</span><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc && !filt ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div>' + (filt ? '' : '<div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div>') + '</button>' + (op ? mine.map((r) => '<button class="mrow" data-act="edit" data-v="' + esc(r.id) + '"><span class="d num">' + dm(r.date) + '</span><span class="t">' + esc(r.merchant) + '<small>' + esc(r.category) + '</small></span><span class="v num">' + money2(eff(r)) + (r.net !== '' ? '<small>מקור ' + money2(r.amount) + '</small>' : '') + '</span></button>').join('') : '');
   });
   return cardHtml || '<p class="note">אין עסקאות בחודש הזה.</p>';
 }
@@ -558,14 +561,14 @@ document.addEventListener('click', async (e) => {
   else if (a === 'fs') { S.pref.fs = Number(v); localStorage.setItem('pref', JSON.stringify(S.pref)); applyPref(); }
   else if (a === 'edit') S.modal = v;
   else if (a === 'closem') S.modal = null;
-  else if (a === 'msave') { const r = S.rows.find((x) => x.id === S.modal), n = $('m-net').value; try { await save([Object.assign({}, r, {category: $('m-cat').value || r.category, net: n === '' ? '' : c2(Number(n))})]); S.modal = null; } catch (er) { S.err = 'לא נשמר. בדקו חיבור והרשאה.'; } }
-  else if (a === 'mdel') { try { await api('delete', {ids: [S.modal]}); S.rows = S.rows.filter((x) => x.id !== S.modal); localStorage.setItem('rows', JSON.stringify(S.rows)); S.modal = null; } catch (er) { S.err = 'המחיקה נכשלה.'; } }
+  else if (a === 'msave') { const r = S.rows.find((x) => x.id === S.modal), n = $('m-net').value; try { await save([Object.assign({}, r, {category: $('m-cat').value || r.category, net: n === '' ? '' : c2(Number(n))})]); S.modal = null; toast('✓ נשמר'); } catch (er) { S.err = 'לא נשמר. בדקו חיבור והרשאה.'; } }
+  else if (a === 'mdel') { try { await api('delete', {ids: [S.modal]}); S.rows = S.rows.filter((x) => x.id !== S.modal); localStorage.setItem('rows', JSON.stringify(S.rows)); S.modal = null; toast('✓ נמחק'); } catch (er) { S.err = 'המחיקה נכשלה.'; } }
   else if (a === 'qsave') { const q = S.qs[0]; if (q) { if (!q.cat) { S.msg = 'צריך לבחור סוג הוצאה.'; } else if (q.kind === 'usd' && !(Number(q.rate) > 0)) { S.msg = 'צריך להזין שער דולר.'; } else { const n = q.net === '' || q.net === undefined ? null : c2(Number(q.net)); if (n !== null && !(n >= 0)) S.msg = 'סכום נטו לא תקין.'; else { await answer(q, q.cat, n); return; } } } }
   else if (a === 'qzero') { const q = S.qs[0]; if (q && !q.cat) S.msg = 'בחרו סוג הוצאה (גם להוצאה שלא נספרת).'; else if (q) { await answer(q, q.cat, 0); return; } }
-  else if (a === 'pqyes') { const q = planQuestions().find((x) => x.c === v), n = Number($('pq-v').value); if (q && n >= 0) { applyEstimate(v, n); S.plan.asked[v] = q.m1; savePlan(); } }
+  else if (a === 'pqyes') { const q = planQuestions().find((x) => x.c === v), n = Number($('pq-v').value); if (q && n >= 0) { applyEstimate(v, n); S.plan.asked[v] = q.m1; savePlan(); toast('✓ הצפי עודכן'); } }
   else if (a === 'pqno') { const q = planQuestions().find((x) => x.c === v); if (q) { S.plan.asked[v] = q.m1; savePlan(); } }
-  else if (a === 'plansave') { let n = 0; document.querySelectorAll('.pc').forEach((el) => { const pm = document.querySelector('.pm[data-c="' + CSS.escape(el.dataset.c) + '"]'); const mo = pm ? Number(pm.value) : 0; if (el.value !== el.dataset.o || (pm && String(mo) !== pm.dataset.o)) { setCycle(el.dataset.c, el.value, el.value === 'y' && pm ? mo : 0); n++; } }); document.querySelectorAll('.pe').forEach((el) => { const x = Number(el.value); if (el.value !== '' && x >= 0 && x !== Number(el.dataset.o)) { applyEstimate(el.dataset.c, x); n++; } }); if (n) savePlan(); S.msgK = 'save'; S.msg = n ? '✓ נשמר (' + n + ' שינויים)' : 'לא היו שינויים לשמירה'; setTimeout(() => { if (S.msgK === 'save') { S.msg = ''; render(); } }, 4000); }
-  else if (a === 'planadd') { S.msgK = 'add'; const c = $('pa-c').value, x = Number($('pa-v').value); if (c && x >= 0 && $('pa-v').value !== '') { const k = $('pa-k').value; applyEstimate(c, x); if (k !== 'm') { setCycle(c, k, 0); applyEstimate(c, x); } savePlan(); S.msg = '✓ נוסף צפי ל' + c; } else S.msg = 'צריך לבחור סוג הוצאה ולהזין סכום'; }
+  else if (a === 'plansave') { let n = 0; document.querySelectorAll('.pc').forEach((el) => { const pm = document.querySelector('.pm[data-c="' + CSS.escape(el.dataset.c) + '"]'); const mo = pm ? Number(pm.value) : 0; if (el.value !== el.dataset.o || (pm && String(mo) !== pm.dataset.o)) { setCycle(el.dataset.c, el.value, el.value === 'y' && pm ? mo : 0); n++; } }); document.querySelectorAll('.pe').forEach((el) => { const x = Number(el.value); if (el.value !== '' && x >= 0 && x !== Number(el.dataset.o)) { applyEstimate(el.dataset.c, x); n++; } }); if (n) savePlan(); if (n) toast('✓ נשמר'); S.msgK = 'save'; S.msg = n ? '✓ נשמר (' + n + ' שינויים)' : 'לא היו שינויים לשמירה'; setTimeout(() => { if (S.msgK === 'save') { S.msg = ''; render(); } }, 4000); }
+  else if (a === 'planadd') { S.msgK = 'add'; const c = $('pa-c').value, x = Number($('pa-v').value); if (c && x >= 0 && $('pa-v').value !== '') { const k = $('pa-k').value; applyEstimate(c, x); if (k !== 'm') { setCycle(c, k, 0); applyEstimate(c, x); } savePlan(); S.msg = '✓ נוסף צפי ל' + c; toast('✓ נוסף'); } else S.msg = 'צריך לבחור סוג הוצאה ולהזין סכום'; }
   else if (a === 'planrebuild') { S.msgK = 'rb'; if (!S.rb) S.rb = true; else { S.rb = false; S.plan = null; ensurePlan(); S.msg = '✓ הצפי נבנה מחדש'; } }
   else if (a === 'qskip') { S.qs.shift(); S.msg = ''; }
   else if (a === 'export') exportXlsx();
