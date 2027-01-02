@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v1.8';
+const VERSION = 'v1.9';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -352,14 +352,14 @@ function sumView() {
   });
   const cg = (c) => (/^\d+$/.test(String(c)) ? String(c) : 'העברה בנקאית');
   const cm = new Map(); all.forEach((r) => { const k = r.account + '|' + cg(r.card); const o = cm.get(k) || {a: r.account, c: cg(r.card), v: 0, n: 0}; o.v += eff(r); o.n += 1; cm.set(k, o); });
-  (pl ? pl.items : []).forEach((i) => { const k = i.a + '|' + i.d; if (!cm.has(k)) cm.set(k, {a: i.a, c: i.d, v: 0, n: 0}); });
+  (pl ? pl.items : []).forEach((i) => { const k = i.a + '|' + cg(i.d); if (!cm.has(k)) cm.set(k, {a: i.a, c: cg(i.d), v: 0, n: 0}); });
   const isNum = (c) => /^\d+$/.test(String(c));
   const cl = [...cm.values()].sort((x, z) => (x.a < z.a ? -1 : x.a > z.a ? 1 : (isNum(x.c) !== isNum(z.c) ? (isNum(x.c) ? -1 : 1) : (x.c < z.c ? -1 : 1))));
   const cmax = Math.max(1, ...cl.map((x) => x.v));
   let cardHtml = '';
   cl.forEach((x, i) => {
     if (i === 0 || cl[i - 1].a !== x.a) { const av = cl.filter((z) => z.a === x.a).reduce((s, z) => s + z.v, 0), af = pl ? pl.items.filter((t) => t.a === x.a).reduce((t, it) => t + it.x, 0) : 0; cardHtml += '<div class="grp static"><span class="gn">חשבון בנק ' + x.a + '</span><span class="num">' + money(av) + '</span>' + fcSpan(af) + '<span class="pct num' + over(av, af) + '">' + pctOf(av, af, 0) + '</span></div>'; }
-    const f = pl ? pl.items.filter((t) => t.a === x.a && t.d === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
+    const f = pl ? pl.items.filter((t) => t.a === x.a && cg(t.d) === String(x.c)).reduce((t, it) => t + it.x, 0) : 0;
     cardHtml += '<div class="catrow"><div class="catline"><span class="dot" style="background:' + acol(x.a) + '"></span><span class="cn">' + esc(cardLabel(x.c)) + '</span><span class="num">' + money(x.v) + '</span>' + fcSpan(f) + '<span class="pct num' + over(x.v, f) + '">' + (fc ? pctOf(x.v, f, 0) : x.n + ' עסקאות') + '</span></div><div class="track"><b style="width:' + barW(x.v, f, Math.max(2, x.v / cmax * 100)) + '%;background:' + (over(x.v, f) ? 'var(--bad)' : acol(x.a)) + '"></b></div></div>';
   });
   const kn = {m: 'חיובים חודשיים קבועים', b: 'חיובים דו-חודשיים', y: 'חיובים שנתיים', v: 'הוצאות משתנות (לפי קצב ממוצע)'};
