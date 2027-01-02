@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'v2.9';
+const VERSION = 'v2.10';
 const DEFAULT_CFG = {groups: [['כללי', ['מזון', 'בית', 'תחבורה', 'בריאות', 'בילויים', 'אחר']]], recur: [], coverStart: '', remap: []};
 let CFG = DEFAULT_CFG;
 try { const c = JSON.parse(localStorage.getItem('appcfg') || 'null'); if (c && c.groups) CFG = c; } catch (e) {}
@@ -249,6 +249,19 @@ function ensurePlan() {
 }
 const nextM = (k) => { const n = miOf(k); return Math.floor(n / 12) + '-' + String(n % 12 + 1).padStart(2, '0'); };
 let planTimer = null;
+async function checkUpdate() {
+  try {
+    const t = await (await fetch('app.js?v=' + Date.now(), {cache: 'no-store'})).text();
+    const m = t.match(/const VERSION = '([^']+)'/);
+    if (!m || m[1] === VERSION || document.getElementById('upd')) return;
+    const b = document.createElement('button'); b.id = 'upd'; b.textContent = 'יש גרסה חדשה (' + m[1] + ') · לחצו לעדכון';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100;padding:.8rem;background:#1f3864;color:#fff;font-weight:700;border:0;font-size:1rem';
+    b.onclick = async () => { try { for (const k of await caches.keys()) await caches.delete(k); const rg = await navigator.serviceWorker.getRegistrations(); for (const r of rg) await r.unregister(); } catch (e) {} location.reload(); };
+    document.body.appendChild(b);
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setTimeout(checkUpdate, 2500);
 let toastT;
 function toast(t) { let e = document.getElementById('toast'); if (!e) { e = document.createElement('div'); e.id = 'toast'; document.body.appendChild(e); } e.textContent = t; e.className = 'show'; clearTimeout(toastT); toastT = setTimeout(() => { e.className = ''; }, 2500); }
 function savePlan() {
